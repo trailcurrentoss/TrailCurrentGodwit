@@ -100,6 +100,11 @@ private:
     uint64_t m_groups = 0;
 };
 
+// Text in RDS's own 8-bit character set (the EBU Latin set of IEC 62106,
+// listed in ETSI TS 101 756 Annex C) as UTF-8. Control codes and unassigned
+// codes become spaces.
+std::string rdsToUtf8(const std::string &bytes);
+
 struct Quality
 {
     float snrDb = 0;    // carrier to noise, from how steady the envelope is
