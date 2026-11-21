@@ -4,8 +4,108 @@
 
 #include "fmbroadcast.h"
 
+namespace {
+
+// ---- PI codes the way stations are given them, written independently of the receiver
+
+// NRSC-4-B D.7: a U.S. 4-letter call, with the two exceptions for codes
+// European receivers would misread
+uint16_t usPi(const std::string &call)
+{
+    const int val = (call[1] - 'A') * 676 + (call[2] - 'A') * 26 + (call[3] - 'A');
+    int pi = val + (call[0] == 'K' ? 4096 : 21672);
+    if ((pi & 0x0F00) == 0)                     // P1 0 P3 P4 -> A P1 P3 P4
+        pi = 0xA000 | ((pi & 0xF000) >> 4) | (pi & 0xFF);
+    if ((pi & 0xFF) == 0)                       // P1 P2 0 0 -> A F P1 P2
+        pi = 0xAF00 | (pi >> 8);
+    return uint16_t(pi);
+}
+
+// The CBC calculator ISED publishes: CF, CH, CI, CJ, CK calls of 3 or 4 letters,
+// counted up from C101, skipping codes that end in 00
+uint16_t canadaPi(const std::string &call)
+{
+    const std::string prefixes = "FHIJK";
+    const int p = int(prefixes.find(call[1]));
+    const int b = call[2] - 'A';
+    const int c = call.size() == 4 ? call[3] - 'A' + 1 : 0;
+    const int n = p * 702 + b * 27 + c + 257;
+    return uint16_t(0xC000 + n + (n - 257) / 255);
+}
+
+void callSignTests()
+{
+    // Every U.S. 4-letter call comes back from its PI
+    int usWrong = 0;
+    std::string firstWrong;
+    for (const char first : { 'K', 'W' })
+        for (int n = 0; n < 26 * 26 * 26; ++n) {
+            const std::string call = { first, char('A' + n / 676), char('A' + n / 26 % 26), char('A' + n % 26) };
+            if (fm::callSignFromPi(usPi(call)) != call && usWrong++ == 0)
+                firstWrong = call;
+        }
+    check(usWrong == 0, "every K and W call comes back from its PI" + (usWrong ? ", but not " + firstWrong : std::string()));
+
+    // And every Canadian one
+    int caWrong = 0;
+    for (const char second : std::string("FHIJK"))
+        for (int b = 0; b < 26; ++b)
+            for (int c = -1; c < 26; ++c) {
+                std::string call = { 'C', second, char('A' + b) };
+                if (c >= 0)
+                    call += char('A' + c);
+                if (fm::callSignFromPi(canadaPi(call)) != call && caWrong++ == 0)
+                    firstWrong = call;
+            }
+    check(caWrong == 0, "every CF, CH, CI, CJ and CK call comes back from its PI" + (caWrong ? ", but not " + firstWrong : std::string()));
+
+    struct Case { uint16_t pi; const char *call; const char *why; };
+    const Case cases[] = {
+        // The standard's own examples
+        { 0x21C7, "KGTB", "NRSC-4-B example" },
+        { 0x7106, "WKTI", "NRSC-4-B example" },
+        { 0xAFA1, "KAAA", "1000 mapped twice, to A100 then AFA1" },
+        // From the 3-letter table, NRSC-4-B Table D.7
+        { 0x9950, "KEX", "first 3-letter call" },
+        { 0x996B, "KYW", "3-letter call" },
+        { 0x9988, "WWJ", "3-letter call" },
+        { 0x99B9, "WRC", "last 3-letter call" },
+        { 0x9970, "", "unused code in the 3-letter range" },
+        // The calculator's own sample rows
+        { 0xCC03, "CJZZ", "calculator sample" },
+        { 0xCC04, "CKA", "calculator sample" },
+        { 0xCEC3, "CKZZ", "calculator sample" },
+        { 0xCEC4, "VOAR", "calculator special case" },
+        { 0xCEC5, "VOCM", "calculator special case" },
+        // Codes that name no call
+        { 0x0000, "", "no PI" },
+        { 0x0ABC, "", "reserved range" },
+        { 0x1045, "", "should have been sent as A145" },
+        { 0x1C00, "", "should have been sent as AF1C" },
+        { 0xC000, "", "Canadian code below the calculator's range" },
+        { 0xC200, "", "Canadian code ending in 00" },
+        { 0xCEC6, "", "Canadian low-power code, not reversible" },
+        // Other ranges the calculator reserves in Canada
+        { 0xAC01, "", "Canadian low-power range AC01..ACFF" },
+        { 0xAFC1, "", "CBC FM station range AFC1..AFCF" },
+        { 0xC001, "", "Canadian range C001..C0FF" },
+        { 0xB102, "", "CBC Radio One network code" },
+        { 0xF123, "", "Mexico, which has no published method" },
+    };
+    for (const Case &c : cases) {
+        const std::string got = fm::callSignFromPi(c.pi);
+        char hex[8];
+        std::snprintf(hex, sizeof hex, "%04X", c.pi);
+        check(got == c.call, std::string(hex) + " -> '" + got + "' (" + c.why + ")");
+    }
+}
+
+} // namespace
+
 int main()
 {
+    callSignTests();
+
     // 0x3AAB is KQED under the RBDS call sign rule
     const auto bits = rdsBits(0x3AAB, "TEST FM ", "Now playing a test tone\r", 5);
 

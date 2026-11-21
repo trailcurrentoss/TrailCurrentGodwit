@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 
 namespace fm {
 
@@ -289,19 +290,103 @@ void Rds::publishText(int length)
 
 std::string Rds::callSign() const
 {
+    return callSignFromPi(m_pi);
+}
+
+namespace {
+
+// 3-letter calls have codes of their own: NRSC-4-B Table D.7, sorted by code
+struct ThreeLetter
+{
+    uint16_t pi;
+    char call[4];
+};
+constexpr ThreeLetter kThreeLetter[] = {
+    { 0x9950, "KEX" }, { 0x9951, "KFH" }, { 0x9952, "KFI" }, { 0x9953, "KGA" }, { 0x9954, "KGO" }, { 0x9955, "KGU" },
+    { 0x9956, "KGW" }, { 0x9957, "KGY" }, { 0x9958, "KID" }, { 0x9959, "KIT" }, { 0x995A, "KJR" }, { 0x995B, "KLO" },
+    { 0x995C, "KLZ" }, { 0x995D, "KMA" }, { 0x995E, "KMJ" }, { 0x995F, "KNX" }, { 0x9960, "KOA" }, { 0x9964, "KQV" },
+    { 0x9965, "KSL" }, { 0x9966, "KUJ" }, { 0x9967, "KVI" }, { 0x9968, "KWG" }, { 0x996B, "KYW" }, { 0x996D, "WBZ" },
+    { 0x996E, "WDZ" }, { 0x996F, "WEW" }, { 0x9971, "WGL" }, { 0x9972, "WGN" }, { 0x9973, "WGR" }, { 0x9975, "WHA" },
+    { 0x9976, "WHB" }, { 0x9977, "WHK" }, { 0x9978, "WHO" }, { 0x997A, "WIP" }, { 0x997B, "WJR" }, { 0x997C, "WKY" },
+    { 0x997D, "WLS" }, { 0x997E, "WLW" }, { 0x9981, "WOC" }, { 0x9983, "WOL" }, { 0x9984, "WOR" }, { 0x9988, "WWJ" },
+    { 0x9989, "WWL" }, { 0x9990, "KDB" }, { 0x9991, "KGB" }, { 0x9992, "KOY" }, { 0x9993, "KPQ" }, { 0x9994, "KSD" },
+    { 0x9995, "KUT" }, { 0x9996, "KXL" }, { 0x9997, "KXO" }, { 0x9999, "WBT" }, { 0x999A, "WGH" }, { 0x999B, "WGY" },
+    { 0x999C, "WHP" }, { 0x999D, "WIL" }, { 0x999E, "WMC" }, { 0x999F, "WMT" }, { 0x99A0, "WOI" }, { 0x99A1, "WOW" },
+    { 0x99A2, "WRR" }, { 0x99A3, "WSB" }, { 0x99A4, "WSM" }, { 0x99A5, "KBW" }, { 0x99A6, "KCY" }, { 0x99A7, "KDF" },
+    { 0x99AA, "KHQ" }, { 0x99AB, "KOB" }, { 0x99B3, "WIS" }, { 0x99B4, "WJW" }, { 0x99B5, "WJZ" }, { 0x99B9, "WRC" },
+};
+
+// The U.S. rule, NRSC-4-B D.7.1: K calls count up from 1000, W calls from 54A8.
+// Codes a European receiver would misread are moved: P1 0 P3 P4 is sent as
+// A P1 P3 P4, P1 P2 0 0 as A F P1 P2, and 1000..9000 take both moves, to AFA1..AFA9
+std::string unitedStates(uint16_t pi)
+{
+    if (pi >= 0x9950 && pi <= 0x9EFF) {
+        const auto *end = std::end(kThreeLetter);
+        const auto *it = std::lower_bound(std::begin(kThreeLetter), end, pi,
+                                          [](const ThreeLetter &t, uint16_t v) { return t.pi < v; });
+        return it != end && it->pi == pi ? std::string(it->call) : std::string();
+    }
+
+    int code = pi;
+    if ((pi & 0xFFF0) == 0xAFA0 && (pi & 0xF) >= 1 && (pi & 0xF) <= 9)
+        code = (pi & 0xF) << 12;
+    else if ((pi & 0xFF00) == 0xAF00)
+        code = (pi & 0xFF) << 8;
+    else if ((pi & 0xF000) == 0xA000)
+        code = ((pi & 0x0F00) << 4) | (pi & 0xFF);
+    // A code that should have been moved but was sent as it is follows no
+    // rule, so it names no call
+    else if ((pi & 0x0F00) == 0 || (pi & 0xFF) == 0)
+        return {};
+
     char first;
     int n;
-    if (m_pi >= 0x1000 && m_pi <= 0x54A7) {
+    if (code >= 0x1000 && code <= 0x54A7) {
         first = 'K';
-        n = m_pi - 0x1000;
-    } else if (m_pi >= 0x54A8 && m_pi <= 0x994F) {
+        n = code - 0x1000;
+    } else if (code >= 0x54A8 && code <= 0x994F) {
         first = 'W';
-        n = m_pi - 0x54A8;
+        n = code - 0x54A8;
     } else {
         return {};
     }
-    const char out[4] = { first, char('A' + n / 676), char('A' + (n % 676) / 26), char('A' + n % 26) };
+    const char out[4] = { first, char('A' + n / 676), char('A' + n / 26 % 26), char('A' + n % 26) };
     return std::string(out, 4);
+}
+
+// Canada has no rule in NRSC-4-B, but ISED hosts the calculator Canadian
+// stations use, built by the CBC
+// (ised-isde.canada.ca/site/spectrum-management-telecommunications/en/node/587).
+// It counts CF, CH, CI, CJ and CK calls of 3 or 4 letters up from C101,
+// skipping codes that end in 00, to CEC3; VOAR and VOCM follow. Counting back
+// gives the call. Codes past VOCM go to low-power stations by their number,
+// and the CBC's networks use B_02..B_09: neither names a call.
+std::string canada(uint16_t pi)
+{
+    if (pi == 0xCEC4)
+        return "VOAR";
+    if (pi == 0xCEC5)
+        return "VOCM";
+    const int hi = pi >> 8, lo = pi & 0xFF;
+    if (hi < 0xC1 || pi > 0xCEC3 || lo == 0)
+        return {};
+    const int k = (hi - 0xC1) * 255 + (lo - 1);
+    const int r = k % 702;
+    std::string call = { 'C', "FHIJK"[k / 702], char('A' + r / 27) };
+    if (r % 27)
+        call += char('A' + r % 27 - 1);
+    return call;
+}
+
+} // namespace
+
+std::string callSignFromPi(uint16_t pi)
+{
+    // Mexico's codes, F___, have no published rule
+    if ((pi & 0xF000) == 0xC000)
+        return canada(pi);
+    return unitedStates(pi);
 }
 
 // ---------------------------------------------------------------- Receiver
