@@ -161,7 +161,7 @@ private:
     int m_decAudio = 0;
     float m_deL = 0, m_deR = 0;
     float m_dcInL = 0, m_dcInR = 0, m_dcOutL = 0, m_dcOutR = 0;
-    float m_blendNow = 0, m_gainNow = 0, m_gainTarget = 0;
+    float m_blendNow = 0, m_blendTarget = 0, m_gainNow = 0, m_gainTarget = 0;
     bool m_silent = false;
 
     // RDS

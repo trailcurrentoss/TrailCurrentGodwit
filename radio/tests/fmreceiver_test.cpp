@@ -38,6 +38,40 @@ int main()
         check(rx.rds().text() == "Now playing a test tone", "radio text: '" + rx.rds().text() + "'");
     }
     {
+        // Blending into stereo has to be smooth. With a tone on the left only,
+        // the right channel carries half of it in mono and none in stereo, so
+        // as the blend opens after tuning in, the tone on the right fades out.
+        // Measured over each millisecond (exactly one cycle of 1 kHz), it
+        // should never drop sharply from one to the next. The first 200 ms are
+        // left out, as the volume is still fading in then.
+        Broadcast b;
+        b.seconds = 1.5;
+        b.left = 1000;
+        b.right = 0;
+        b.rds = false;
+        fm::Receiver rx;
+        std::vector<int16_t> pcm;
+        run(rx, transmit(b, {}), pcm);
+        const size_t win = fm::kAudioRate / 1000;
+        const double full = toneLevel(pcm, 0, 1000, fm::kAudioRate);
+        double prev = -1, worst = 0;
+        for (size_t f = fm::kAudioRate / 5; (f + win) * 2 <= pcm.size(); f += win) {
+            double re = 0, im = 0;
+            for (size_t k = 0; k < win; ++k) {
+                const double a = 2 * kPi * double(k) / double(win);
+                const double x = pcm[(f + k) * 2 + 1] / 32768.0;
+                re += x * std::cos(a);
+                im += x * std::sin(a);
+            }
+            const double level = 2 * std::sqrt(re * re + im * im) / double(win);
+            if (prev >= 0)
+                worst = std::max(worst, std::abs(level - prev) / full);
+            prev = level;
+        }
+        std::printf("blend: largest change in 1 ms is %.1f%% of full level\n", worst * 100);
+        check(worst < 0.02, "stereo blend opens smoothly, with no steps");
+    }
+    {
         // A mono station: no pilot, no RDS
         Broadcast b;
         b.seconds = 2;
