@@ -29,7 +29,7 @@ int main()
         check(rx.quality().pilot, "finds the pilot");
         check(rx.quality().blend > 0.9f, "goes to full stereo on a clean signal");
         check(ll > 0.3 && rr > 0.2, "audio comes out at a sensible level");
-        check(sep1 > 30 && sep2 > 30, "left and right stay apart, by over 30 dB");
+        check(sep1 > 50 && sep2 > 50, "left and right stay apart, by over 50 dB");
         check(rx.quality().snrDb > 25, "reads a clean signal as strong");
         check(rx.rds().groups() > 50, "decodes RDS groups");
         check(rx.rds().callSign() == "KQED", "call sign from the PI code: " + rx.rds().callSign());
