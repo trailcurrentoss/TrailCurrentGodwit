@@ -1,0 +1,45 @@
+[Unit]
+Description=Godwit language model on the NPU
+Documentation=file:///usr/libexec/godwit-llm/godwit_llm.py
+# The NPU, once 60-godwit-rknpu.rules has given it to render
+Wants=dev-godwit\x2dnpu.device
+After=dev-godwit\x2dnpu.device
+
+# The model's NPU buffers are large; a crash loop must not run the board out
+# of memory
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=godwit-llm
+Group=godwit-llm
+# The NPU's DRM nodes (60-godwit-rknpu.rules gives its card node to render)
+SupplementaryGroups=render
+Environment=PYTHONUNBUFFERED=1
+Environment=GODWIT_LLM_BACKEND=rkllm
+Environment=RKLLM_MODEL=/usr/share/godwit/llm/model.rkllm
+# The model godwit-llm-model installs, and its chat template
+Environment=GODWIT_LLM_TEMPLATE=qwen3
+Environment=GODWIT_LLM_LABEL=qwen3:1.7b-npu
+ExecStart=/usr/bin/python3 /usr/libexec/godwit-llm/godwit_llm.py
+# SIGTERM frees the model; give that time before SIGKILL
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=10
+# Loading the model onto the NPU takes a while on the first boot
+TimeoutStartSec=300
+# The HMI comes first: the model's few host threads yield to it
+Nice=5
+CPUWeight=50
+
+# Loopback only. Filesystem sandboxing is left off: it would hide the NPU's
+# device nodes.
+NoNewPrivileges=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

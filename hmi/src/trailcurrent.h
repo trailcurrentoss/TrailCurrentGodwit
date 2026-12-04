@@ -84,6 +84,10 @@ class TrailCurrent : public QObject
     // Bearing's GPS: {fresh, fix (3+ satellites and a position), lat, lon, sats}.
     // Where the head unit has no receiver of its own, the sky uses this.
     Q_PROPERTY(QVariantMap gps READ gps NOTIFY gpsChanged)
+    // Ambient lighting, as last asked for (nothing reports it back):
+    // {on, b (1-100, kept while off), rainbow, h (0-359), s (0-1)}.
+    // Sent to the Tributary dev board; see tributary.h.
+    Q_PROPERTY(QVariantMap ambient READ ambient NOTIFY ambientChanged)
 
 public:
     explicit TrailCurrent(CanBus *can, QObject *parent = nullptr);
@@ -104,6 +108,7 @@ public:
     QVariantMap camper() const { return m_camperOut; }
     QVariantMap air() const { return m_airOut; }
     QVariantMap gps() const { return m_gpsOut; }
+    QVariantMap ambient() const { return m_ambient; }
 
     // Commands. False, with a message, if they cannot be sent.
     Q_INVOKABLE bool setLight(const QString &key, bool on);
@@ -119,6 +124,11 @@ public:
     // the wheelbase and track it works its corner heights from; it saves them.
     // Sent now if it can be, otherwise as soon as Plateau is heard.
     Q_INVOKABLE void configurePlateau(int mounting, int lengthCm, int widthCm);
+    // Any of on, b, rainbow, h, s; the others stay as they are. Sent at once,
+    // or with the next 50 ms flush if one went in the last 40 ms, so a finger
+    // dragging round the colour wheel sends about 20 frames a second and
+    // always the last. Off the head unit with no bus, only the screen changes.
+    Q_INVOKABLE bool setAmbient(const QVariantMap &fields);
 
     // Settings › TrailCurrent, saved in trailcurrent.json
     // Light buttons. addButton returns the new button's index.
@@ -144,6 +154,7 @@ signals:
     void camperChanged();
     void airChanged();
     void gpsChanged();
+    void ambientChanged();
     // Something to tell the driver, as a toast
     void message(const QString &text);
 
@@ -174,6 +185,9 @@ private:
     void readFrames();
     void handleFrame(const can_frame &f);
     bool sendFrame(const QString &message, const QHash<QString, double> &values);
+    // A frame that is not in TrailCurrent.dbc (the dev board's, tributary.h)
+    bool sendRaw(quint32 id, const QByteArray &data, const QString &what);
+    void sendAmbient();
     void flushPending();
     void publish();
 
@@ -223,6 +237,10 @@ private:
     QHash<QString, Pending> m_pending;   // "t0.3", "r1.5", "therma"
     QHash<QString, qint64> m_lastSent;   // per pending key
     QHash<QString, double> m_plateauConfig;   // waiting to be sent, empty once sent
+    QVariantMap m_ambient;
+    bool m_ambientDirty = false;   // changed since it was last sent
+    qint64 m_ambientSent = 0;
+    QTimer m_saveTimer;            // the ambient setting is saved once it settles
 
     int m_dirty = 0;
     int m_tick = 0;

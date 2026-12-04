@@ -232,7 +232,7 @@ leaves the PC's own Wi-Fi and Bluetooth alone:
 | Option | Effect |
 |---|---|
 | `--sim` | Simulator window with the encoders. Without it, the screen alone, as on the head unit. |
-| `--app <id>` | Start on a screen: `nav`, `media`, `radio`, `aircraft`, `ships`, `weather`, `climate`, `phone`, `energy`, `water`, `level`, `lights`, `cams`, `settings` |
+| `--app <id>` | Start on a screen: `nav`, `media`, `radio`, `aircraft`, `ships`, `weather`, `climate`, `phone`, `energy`, `water`, `level`, `lights`, `ambient`, `cams`, `settings` |
 | `--dark` | Start in the dark theme |
 | `--ask "<words>"` | Just after start-up, as if "Hey Peregrine" and these words were said, e.g. `--ask "Text Maya I'm running late"`. The safety notice is skipped for that run only. |
 | `--grab <file.png>` | Save the window to an image after `--grab-after` milliseconds (default 2500), then quit |

@@ -15,22 +15,29 @@ Coordinates
     Y into the dash: Y = 0 is the bezel front face, +Y towards the rear.
 
 Parts (one PartDesign Body each)
-    Bezel      front frame, screen window, UC-595 ear bosses, M3 inserts
+    Bezel      front frame, screen window, UC-595 ear bosses, self-tap
+               bosses for the chassis screws
     Chassis    178 x 100 DIN sleeve with front flange, tray channels,
                M5 side-bracket pads, vents, rear-plate posts
     TrayLower  slotted deck on the floor (amplifier)
-    TrayUpper  slotted deck above the amplifier (SBC, USB hub, modules)
+    TrayUpper  slotted deck above the amplifier (SBC, buck converter)
     Rail       slotted standoff rail; links of it sit on either tray
-    RearPlate  Deutsch DT6 (power), DTM8 (speakers), DTM6 (CAN) on a
+    RearPlate  Deutsch DTP4 (power), DTM8 (speakers), DTM6 (CAN) on a
                shelf, USB-C x2, 3.5 mm mic jack, SMA x3, vents
+    RearPlateAviation  variant plate: round aviation connectors instead of
+               the Deutsch shelf (concept; hidden)
+    BezelDSI   variant bezel for the Elecrow 7in 800x480 DSI panel: same
+               envelope and chassis screws (five of six), picture centred
+    ClampDSI   clamp ring behind the DSI panel's PCB, screwed to BezelDSI
+               (hidden with BezelDSI; swap both in for the UC-595 bezel)
 
 Mounting system
     Each tray has rows of X-running slots at row_p pitch. A board whose
     hole spacing along Y is a multiple of row_p (the amplifier's 80 mm is)
     takes standoffs straight in the slots. Anything else sits on two Rails:
     a rail bolts across two rows (it slides along X in the tray slots) and
-    its own Y slot takes an M2.5 standoff anywhere along it, held by a nut
-    in the rail's underside channel. Two rails give any rectangular
+    its own Y slot takes an M2.5 standoff anywhere along it, held by a
+    screw coming up from the rail's underside channel. Two rails give any rectangular
     four-hole pattern up to about 100 x 90 mm.
 
 Run inside FreeCAD, stage by stage (each stage is short so the GUI never
@@ -42,7 +49,21 @@ stalls):
     build_chassis_vents(doc); build_tray(doc, "TrayLower")
     build_tray(doc, "TrayUpper"); build_rail(doc); build_rear_plate(doc)
     build_rear_housings(doc, plugin_dir)
-    add_refs(doc, amp_step, pi5_step, uc595_step); tidy(doc)
+    build_rear_plate(doc, "RearPlateAviation", aviation=True)
+    add_refs(doc, amp_step, None, uc595_step)
+    add_sbc(doc, q6a_step); add_buck(doc, buck_step)
+    add_board_hardware(doc); add_panel_hardware(doc); add_rear_io(doc)
+    add_deutsch(doc, deutsch_dir, plugin_dir); add_aviation(doc)
+    build_bezel_dsi(doc); build_clamp_dsi(doc); add_dsi_variant(doc); tidy(doc)
+
+add_sbc and add_buck import the STEP through the GUI to keep its colours,
+which takes about half a minute for the Q6A. q6a_step is Radxa's Dragon Q6A
+3D model; buck_step is the generic buck module in the TrailCurrent KiCad
+library (modules/AmazonBuckConverters.step).
+
+Hardware (fit checks and renders, grouped under `Hardware`) needs the
+Fasteners workbench. `deutsch_dir` is TrailCurrentCommonCADFiles/Deutsch-CAD,
+which holds TE's receptacle and plug STEP files.
 
 Deutsch housings come from the TrailCurrent FreeCAD Tools workbench
 (`deutsch_housing_geometry`), so `plugin_dir` is that workbench's folder.
@@ -93,15 +114,15 @@ PARAMS = [
     ("ear_pz", "108.05 mm", "ear hole pitch Z"),
     ("ear_dz", "-0.15 mm", "ear pattern centre offset from panel centre, Z"),
     ("ear_boss_d", "6 mm", "ear boss diameter"),
-    ("ear_pilot", "2.2 mm", "M2.5 self-tap pilot (ear holes measure 2.88)"),
+    ("ear_pilot", "1.8 mm", "ST2.2 self-tap pilot (the ear holes measure 2.88, so the screw passes through them)"),
     ("ear_skin", "1.2 mm", "face material left in front of the ear pilots"),
-    ("#", "Bezel to chassis screws (M3 into heat-set inserts in the bezel)", ""),
+    ("#", "Bezel to chassis screws (ST2.9 self-tappers through the flange into the bezel bosses)", ""),
     ("bs_x", "92.5 mm", "side screw X (+/-)"),
     ("bs_z", "45 mm", "side screw Z (+/-)"),
     ("bs_zt", "55.5 mm", "top/bottom centre screw Z (+/-)"),
-    ("bs_boss_d", "7.5 mm", "insert boss diameter"),
-    ("bs_insert", "4.0 mm", "M3 heat-set insert hole"),
-    ("bs_insert_l", "6 mm", "insert hole depth"),
+    ("bs_boss_d", "7.5 mm", "screw boss diameter"),
+    ("bs_pilot", "2.5 mm", "ST2.9 self-tap pilot in the boss"),
+    ("bs_pilot_l", "8 mm", "pilot depth (leaves 4 mm in front of it, face included)"),
     ("bs_clear", "3.4 mm", "M3 clearance in the flange"),
     ("#", "Trays", ""),
     ("tray_t", "3 mm", "tray thickness"),
@@ -126,28 +147,28 @@ PARAMS = [
     ("post_hole", "2.5 mm", "M3 self-tap pilot in post"),
     ("post_pilot_l", "12 mm", "pilot depth"),
     ("rp_screw", "3.4 mm", "M3 clearance in plate"),
-    ("shelf_l", "45 mm", "Deutsch shelf depth (housings are 41-43 mm)"),
+    ("shelf_l", "45 mm", "Deutsch shelf depth (housings are 41-44.5 mm)"),
     ("shelf_w", "104 mm", "Deutsch shelf width"),
     ("shelf_top", "=lt_z0", "shelf top face Z (housings stand on it)"),
     ("shelf_y0", "=y_back - shelf_l", "shelf front edge Y"),
     ("h_gap", "6 mm", "gap between housings (fingers on the latches)"),
-    ("dt6_w", "24.63 mm", "DT 6-pos housing width (workbench BREP)"),
-    ("dt6_h", "26.05 mm", "DT 6-pos housing height"),
+    ("dtp4_w", "30.72 mm", "DTP 4-pos housing width (workbench BREP)"),
+    ("dtp4_h", "28.51 mm", "DTP 4-pos housing height"),
     ("dtm8_w", "35.42 mm", "DTM 8-pos housing width"),
     ("dtm8_h", "22.11 mm", "DTM 8-pos housing height"),
     ("dtm6_w", "23.0 mm", "DTM 6-pos housing width"),
     ("dtm6_h", "25.69 mm", "DTM 6-pos housing height"),
-    ("dtm8_x", "0 mm", "speakers DTM04-08PA centre X (4 speakers, +/-)"),
-    ("dt6_x", "=dtm8_x + dtm8_w / 2 + h_gap + dt6_w / 2", "power DT04-6P centre X (BATT x2, GND x2, ACC, spare)"),
+    ("dtm8_x", "=(dtm6_w - dtp4_w) / 2", "speakers DTM04-08PA centre X (4 speakers, +/-); centres the three housings on the shelf"),
+    ("dtp4_x", "=dtm8_x + dtm8_w / 2 + h_gap + dtp4_w / 2", "power DTP04-4P centre X (BATT, GND, ACC, spare; 25 A per pin)"),
     ("dtm6_x", "=dtm8_x - dtm8_w / 2 - h_gap - dtm6_w / 2", "CAN DTM04-6P centre X (H, L, GND per bus)"),
-    ("io_z", "30 mm", "row of panel-mount I/O, centre Z"),
-    ("usbc_d", "16.2 mm", "USB-C bulkhead hole - PLACEHOLDER, set to the bulkhead you buy"),
-    ("usbc1_x", "-62 mm", "dial 1 USB-C X"),
-    ("usbc2_x", "-38 mm", "dial 2 USB-C X"),
+    ("io_z", "26 mm", "row of panel-mount I/O, centre Z (the USB-A mounts' inner nuts clear the lid)"),
+    ("usba_d", "28.5 mm", "dual USB-A flush mount hole - PLACEHOLDER (1-1/8 in), set to the mount you buy"),
+    ("usba1_x", "-62 mm", "dual USB-A mount for the two dials, X"),
+    ("usba2_x", "-24 mm", "dual USB-A mount for general USB (cameras, drives), X"),
     ("jack_d", "6.2 mm", "3.5 mm panel jack (M6 thread) - mic in to the USB sound card"),
-    ("jack_x", "-18 mm", "mic jack X"),
+    ("jack_x", "4 mm", "mic jack X"),
     ("sma_d", "6.5 mm", "SMA bulkhead hole (1/4-36)"),
-    ("sma_x0", "10 mm", "first SMA X"),
+    ("sma_x0", "20 mm", "first SMA X"),
     ("sma_p", "22 mm", "SMA pitch (GNSS, Wi-Fi/BT, FM/SDR)"),
     ("sma_n", "3", "SMA count"),
     ("rv_w", "4 mm", "rear vent slot width"),
@@ -168,8 +189,8 @@ PARAMS = [
     ("rail_bolt", "3.4 mm", "M3 end bolt clearance"),
     ("rail_cb_d", "6.2 mm", "end bolt counterbore (M3 socket head)"),
     ("rail_cb_h", "3.2 mm", "counterbore depth"),
-    ("#", "Side bracket holes (M5 heat-set inserts in internal pads)", ""),
-    ("mnt_d", "6.4 mm", "M5 heat-set insert hole"),
+    ("#", "Side bracket holes (ST4.8 self-tappers into internal pads)", ""),
+    ("mnt_d", "4.0 mm", "ST4.8 self-tap pilot through the wall and pad"),
     ("mnt_y0", "40 mm", "first column Y"),
     ("mnt_yp", "20 mm", "column pitch"),
     ("mnt_cols", "6", "columns (read when the chassis is built; rebuild to change)"),
@@ -187,20 +208,67 @@ PARAMS = [
     ("amp_yr", "114 mm", "amplifier speaker-terminal edge Y (board turned 90 deg)"),
     ("amp_xc", "0 mm", "amplifier centre X"),
     ("amp_so", "6 mm", "amplifier standoff height"),
-    ("pi_x0", "-80 mm", "Pi 5 board left edge X"),
-    ("pi_y0", "26 mm", "Pi 5 board front edge Y (micro-HDMI side)"),
-    ("pi_so", "6 mm", "Pi standoff height on the rails"),
+    ("pi_x0", "-80 mm", "SBC board left edge X (Pi-form-factor boards: Dragon Q6A, Pi 5)"),
+    ("pi_y0", "26 mm", "SBC board front edge Y (HDMI side)"),
+    ("pi_so", "6 mm", "SBC standoff height on the rails"),
     ("rail_y0", "16 mm", "rail front end Y (end bolts land on tray rows)"),
+    ("#", "Upper tray modules", ""),
+    ("sbc_t", "1.2 mm", "SBC board thickness (Dragon Q6A)"),
+    ("buck_x", "45 mm", "buck converter centre X"),
+    ("buck_y", "61 mm", "buck converter centre Y, midway between two slot rows (zip-tied through them)"),
+    ("#", "Variant rear plate: round aviation connectors (concept)", ""),
+    ("av_z", "-28 mm", "connector row centre Z (X positions follow dtp4_x, dtm8_x, dtm6_x)"),
+    ("av_pwr_d", "20.2 mm", "power GX20 panel hole"),
+    ("av_spk_d", "16.2 mm", "speakers GX16-8 panel hole"),
+    ("av_can_d", "16.2 mm", "CAN GX16-6 panel hole"),
+    ("#", "Variant bezel: Elecrow 7in 800x480 DSI panel (DSI07419T), held by a rear clamp ring", ""),
+    ("dsi_w", "164.9 mm", "panel outline width (Elecrow drawing)"),
+    ("dsi_h", "102 mm", "panel outline height (Elecrow drawing)"),
+    ("dsi_t", "6 mm", "ESTIMATE, caliper it: glass front to PCB back"),
+    ("dsi_nut_h", "3 mm", "ESTIMATE, caliper it: brass corner nut height above the PCB"),
+    ("dsi_act_w", "153.84 mm", "active area width (Elecrow spec)"),
+    ("dsi_act_h", "85.63 mm", "active area height (Elecrow spec)"),
+    ("dsi_act_dx", "-1.5 mm", "ESTIMATE from the front photo: active-area centre from outline centre, front view, + right (the right border is wider)"),
+    ("dsi_act_dz", "2.3 mm", "ESTIMATE from the front photo: same, + up (the bottom border is wider)"),
+    ("dsi_x", "=-dsi_act_dx", "panel outline centre X: puts the active area on the DIN axis"),
+    ("dsi_z", "=-dsi_act_dz", "panel outline centre Z: puts the active area on the DIN axis"),
+    ("dsi_win_m", "1 mm", "window margin past the active area per side (covers the offset estimate)"),
+    ("dsi_clr", "0.5 mm", "locating clearance per side"),
+    ("dsi_rib_t", "1.6 mm", "locating rib thickness (rib runs face back to PCB back)"),
+    ("dsi_ring", "=dsi_w / 2 + dsi_clr + dsi_rib_t", "clamp ring outer half-width"),
+    ("dsi_ring_h", "=dsi_h / 2 + dsi_clr + dsi_rib_t", "clamp ring outer half-height"),
+    ("dsi_clamp_t", "=bez_d - face_t - dsi_t", "clamp ring thickness: it ends flush with the bezel back"),
+    ("dsi_band", "8.5 mm", "clamp ring band over the PCB edge"),
+    ("dsi_nut_px", "154.89 mm", "corner nut pitch X (Elecrow drawing)"),
+    ("dsi_nut_pz", "91.92 mm", "corner nut pitch Z (Elecrow drawing)"),
+    ("dsi_nut_d", "=dsi_nut_od + 0.5 mm", "clamp hole round each corner standoff (the standoffs locate the panel)"),
+    ("dsi_fpc_w", "136 mm", "relief along the bottom edge, where the LCD and touch FPCs wrap round"),
+    ("dsi_fpc_d", "1.5 mm", "clamp relief depth over the FPCs"),
+    ("dsi_btn_x", "=dsi_w / 2 - 20 mm", "backlight button X from outline centre, front view (20 mm from the edge on the drawing)"),
+    ("dsi_btn_w", "8 mm", "backlight button opening width, in the clamp and the bezel rib"),
+    ("dsi_ear_d", "7 mm", "clamp ear and bezel boss diameter"),
+    ("dsi_ear_x", "=dsi_ring + 2.4 mm", "side ears X from panel centre (+/-)"),
+    ("dsi_ear_z", "32 mm", "side ears Z (+/-), clear of the chassis screw bosses at bs_z"),
+    ("dsi_eart_x", "50 mm", "top ears X (+/-)"),
+    ("dsi_eart_z", "=dsi_z + dsi_h / 2 + dsi_clr + 4 mm", "top ears Z"),
+    ("dsi_pilot", "1.8 mm", "ST2.2 self-tap pilot in the bezel bosses"),
+    ("dsi_pilot_l", "5.5 mm", "pilot depth"),
+    ("dsi_screw", "2.6 mm", "ST2.2 clearance in the clamp"),
+    ("dsi_cb_d", "4.6 mm", "pan-head counterbore: the head stays in front of the chassis flange"),
+    ("dsi_cb_h", "1.8 mm", "counterbore depth"),
+    ("dsi_nut_od", "5.5 mm", "corner standoff diameter (measured)"),
+    ("dsi_btn_d", "7.5 mm", "button notch depth below the PCB top edge (a print showed at least 1 mm spare under the switch)"),
 ]
 
-COLOURS = {
-    "Bezel": (0.16, 0.17, 0.19),
-    "Chassis": (0.55, 0.57, 0.60),
-    "TrayLower": (0.32, 0.55, 0.36),
-    "TrayUpper": (0.32, 0.55, 0.36),
-    "Rail": (0.85, 0.55, 0.15),
-    "RearPlate": (0.22, 0.23, 0.26),
-}
+# Every printed part is black ABS. The trays are meant to be milled from
+# aluminium later, from the same geometry.
+BLACK_ABS = (0.06, 0.06, 0.065)
+COLOURS = {name: BLACK_ABS for name in
+           ("Bezel", "Chassis", "TrayLower", "TrayUpper", "Rail", "RearPlate",
+            "RearPlateAviation", "BezelDSI", "ClampDSI")}
+# built, but hidden: swap in for the alternative
+VARIANTS = ("RearPlateAviation", "BezelDSI", "ClampDSI")
+VARIANT_GROUPS = ("Variant_Aviation", "Variant_DSI")
 
 
 # ---------------------------------------------------------------- helpers
@@ -393,7 +461,7 @@ def build_bezel(doc):
                "Design.disp_dz + Design.ear_dz %s Design.ear_pz / 2" % ("+" if sz > 0 else "-"),
                "Design.ear_pilot")
     pocket(b, "EarPilot", sk, "Design.disp_t + Design.face_t - Design.ear_skin", reversed_=True)
-    # chassis screw bosses with M3 inserts: four at the sides, two top/bottom centre
+    # chassis screw bosses with self-tap pilots: four at the sides, two top/bottom centre
     pts = [("Design.bs_x", "Design.bs_z"), ("-Design.bs_x", "Design.bs_z"),
            ("Design.bs_x", "-Design.bs_z"), ("-Design.bs_x", "-Design.bs_z"),
            ("0 mm", "Design.bs_zt"), ("0 mm", "-Design.bs_zt")]
@@ -401,11 +469,187 @@ def build_bezel(doc):
     for i, (x, z) in enumerate(pts):
         circle(sk, "sb%d" % i, x, z, "Design.bs_boss_d")
     pad(b, "ScrewBoss", sk, "Design.bez_d - Design.face_t", reversed_=True)
-    sk = sketch(b, "sk_Insert", "XZ_Plane", "-Design.bez_d")
+    sk = sketch(b, "sk_Pilot", "XZ_Plane", "-Design.bez_d")
     for i, (x, z) in enumerate(pts):
-        circle(sk, "si%d" % i, x, z, "Design.bs_insert")
-    pocket(b, "Insert", sk, "Design.bs_insert_l", reversed_=True)
+        circle(sk, "si%d" % i, x, z, "Design.bs_pilot")
+    pocket(b, "Pilot", sk, "Design.bs_pilot_l", reversed_=True)
     return report(b)
+
+
+# ------------------------------------------------ variant: Elecrow 7in DSI
+
+# The glass covers the panel's four brass corner nuts, so it cannot be screwed
+# from the front. A clamp ring behind the PCB presses it into the bezel; the
+# nuts sit in holes in the ring and locate it. The ring ends flush with the
+# bezel back, so nothing reaches the chassis flange.
+
+def _dsi_side(sx, sz):
+    """Side ear centre: X follows the panel, Z is about the DIN axis."""
+    return ("Design.dsi_x %s Design.dsi_ear_x" % ("+" if sx > 0 else "-"),
+            "%sDesign.dsi_ear_z" % ("" if sz > 0 else "-"))
+
+
+def _dsi_ears():
+    pts = [_dsi_side(sx, sz) for sx, sz in [(1, 1), (-1, 1), (1, -1), (-1, -1)]]
+    pts += [("Design.dsi_eart_x", "Design.dsi_eart_z"), ("-Design.dsi_eart_x", "Design.dsi_eart_z")]
+    return pts
+
+
+# The panel, moved down to centre the picture, sits over the bottom centre
+# chassis screw, so this bezel uses the other five.
+DSI_CHASSIS_SCREWS = [("Design.bs_x", "Design.bs_z"), ("-Design.bs_x", "Design.bs_z"),
+                      ("Design.bs_x", "-Design.bs_z"), ("-Design.bs_x", "-Design.bs_z"),
+                      ("0 mm", "Design.bs_zt")]
+
+
+def build_bezel_dsi(doc):
+    b = new_body(doc, "BezelDSI")
+    sk = sketch(b, "sk_BezelOuter", "XZ_Plane")
+    rect_c(sk, "bez", "0 mm", "0 mm", "Design.bez_w", "Design.bez_h")
+    pad(b, "BezelBlock", sk, "Design.bez_d", reversed_=True)
+    sk = sketch(b, "sk_BezelCavity", "XZ_Plane", "-Design.bez_d")
+    rect_c(sk, "cav", "0 mm", "0 mm", "Design.bez_w - 2 * Design.bez_wall",
+           "Design.bez_h - 2 * Design.bez_wall")
+    pocket(b, "BezelCavity", sk, "Design.bez_d - Design.face_t", reversed_=True)
+    # window: the active area plus a margin, centred on the DIN axis
+    sk = sketch(b, "sk_Window", "XZ_Plane")
+    rect_c(sk, "win", "0 mm", "0 mm", "Design.dsi_act_w + 2 * Design.dsi_win_m",
+           "Design.dsi_act_h + 2 * Design.dsi_win_m")
+    pocket(b, "Window", sk, through=True, side="Symmetric")
+    # locating rib round the panel outline, face back to PCB back
+    sk = sketch(b, "sk_LocRib", "XZ_Plane", "-Design.face_t")
+    rect_c(sk, "ribo", "Design.dsi_x", "Design.dsi_z", "2 * Design.dsi_ring", "2 * Design.dsi_ring_h")
+    rect_c(sk, "ribi", "Design.dsi_x", "Design.dsi_z", "Design.dsi_w + 2 * Design.dsi_clr",
+           "Design.dsi_h + 2 * Design.dsi_clr")
+    pad(b, "LocRib", sk, "Design.dsi_t", reversed_=True)
+    # rib gap along the bottom, where the FPCs wrap round the edge
+    sk = sketch(b, "sk_RibFpcGap", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    rect_c(sk, "rfg", "Design.dsi_x", "Design.dsi_z - Design.dsi_ring_h + Design.dsi_rib_t / 2",
+           "Design.dsi_fpc_w", "Design.dsi_rib_t + 1 mm")
+    pocket(b, "RibFpcGap", sk, "Design.dsi_t", reversed_=True)
+    # rib gap along the top over the backlight button, which sits on the edge
+    sk = sketch(b, "sk_RibButtonGap", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    rect_c(sk, "rbg", "Design.dsi_x + Design.dsi_btn_x",
+           "Design.dsi_z + Design.dsi_ring_h - Design.dsi_rib_t / 2",
+           "Design.dsi_btn_w", "Design.dsi_rib_t + 1 mm")
+    pocket(b, "RibButtonGap", sk, "Design.dsi_t", reversed_=True)
+    # clamp bosses with ST2.2 pilots
+    sk = sketch(b, "sk_ClampBoss", "XZ_Plane", "-Design.face_t")
+    for i, (x, z) in enumerate(_dsi_ears()):
+        circle(sk, "cb%d" % i, x, z, "Design.dsi_ear_d")
+    pad(b, "ClampBoss", sk, "Design.dsi_t", reversed_=True)
+    sk = sketch(b, "sk_ClampPilot", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    for i, (x, z) in enumerate(_dsi_ears()):
+        circle(sk, "cp%d" % i, x, z, "Design.dsi_pilot")
+    pocket(b, "ClampPilot", sk, "Design.dsi_pilot_l", reversed_=True)
+    # chassis screw bosses with self-tap pilots
+    sk = sketch(b, "sk_ScrewBoss", "XZ_Plane", "-Design.face_t")
+    for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
+        circle(sk, "sb%d" % i, x, z, "Design.bs_boss_d")
+    pad(b, "ScrewBoss", sk, "Design.bez_d - Design.face_t", reversed_=True)
+    sk = sketch(b, "sk_Pilot", "XZ_Plane", "-Design.bez_d")
+    for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
+        circle(sk, "si%d" % i, x, z, "Design.bs_pilot")
+    pocket(b, "Pilot", sk, "Design.bs_pilot_l", reversed_=True)
+    return report(b)
+
+
+def build_clamp_dsi(doc):
+    c = new_body(doc, "ClampDSI")
+    front = "-(Design.face_t + Design.dsi_t)"          # the PCB back
+    sk = sketch(c, "sk_Ring", "XZ_Plane", front)
+    rect_c(sk, "ring", "Design.dsi_x", "Design.dsi_z", "2 * Design.dsi_ring", "2 * Design.dsi_ring_h")
+    pad(c, "Ring", sk, "Design.dsi_clamp_t", reversed_=True)
+    # tabs from the ring out to each ear, then the ears
+    sk = sketch(c, "sk_Tabs", "XZ_Plane", front)
+    for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
+        sgn = "+" if sx > 0 else "-"
+        rect_c(sk, "ts%d" % i,
+               "Design.dsi_x %s (Design.dsi_ring - 1 mm + Design.dsi_ear_x) / 2" % sgn,
+               _dsi_side(sx, sz)[1],
+               "Design.dsi_ear_x - Design.dsi_ring + 1 mm", "Design.dsi_ear_d")
+    for i, sx in enumerate((1, -1)):
+        rect_c(sk, "tt%d" % i, "%sDesign.dsi_eart_x" % ("" if sx > 0 else "-"),
+               "(Design.dsi_z + Design.dsi_ring_h - 1 mm + Design.dsi_eart_z) / 2",
+               "Design.dsi_ear_d", "Design.dsi_eart_z - Design.dsi_z - Design.dsi_ring_h + 1 mm")
+    pad(c, "Tabs", sk, "Design.dsi_clamp_t", reversed_=True)
+    sk = sketch(c, "sk_Ears", "XZ_Plane", front)
+    for i, (x, z) in enumerate(_dsi_ears()):
+        circle(sk, "ce%d" % i, x, z, "Design.dsi_ear_d")
+    pad(c, "Ears", sk, "Design.dsi_clamp_t", reversed_=True)
+    # open middle: the ring keeps a band over the PCB edge
+    sk = sketch(c, "sk_Opening", "XZ_Plane", front)
+    rect_c(sk, "open", "Design.dsi_x", "Design.dsi_z", "Design.dsi_w - 2 * Design.dsi_band",
+           "Design.dsi_h - 2 * Design.dsi_band")
+    pocket(c, "Opening", sk, through=True, side="Symmetric")
+    # holes the brass corner nuts sit in
+    sk = sketch(c, "sk_NutHoles", "XZ_Plane", front)
+    for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
+        circle(sk, "nh%d" % i, "Design.dsi_x %s Design.dsi_nut_px / 2" % ("+" if sx > 0 else "-"),
+               "Design.dsi_z %s Design.dsi_nut_pz / 2" % ("+" if sz > 0 else "-"), "Design.dsi_nut_d")
+    pocket(c, "NutHoles", sk, through=True, side="Symmetric")
+    # notch for the backlight button: from dsi_btn_d below the PCB's top edge
+    # out through the ring's top edge, so nothing closes over the switch
+    sk = sketch(c, "sk_ButtonNotch", "XZ_Plane", front)
+    rect_c(sk, "btn", "Design.dsi_x + Design.dsi_btn_x",
+           "Design.dsi_z + (Design.dsi_h / 2 - Design.dsi_btn_d + Design.dsi_ring_h + 1 mm) / 2",
+           "Design.dsi_btn_w", "Design.dsi_ring_h + 1 mm - Design.dsi_h / 2 + Design.dsi_btn_d")
+    pocket(c, "ButtonNotch", sk, through=True, side="Symmetric")
+    # relief over the FPCs on the bottom edge
+    sk = sketch(c, "sk_FpcRelief", "XZ_Plane", front)
+    rect_c(sk, "fpc", "Design.dsi_x",
+           "Design.dsi_z - Design.dsi_h / 2 + (Design.dsi_band - Design.dsi_clr - Design.dsi_rib_t) / 2",
+           "Design.dsi_fpc_w", "Design.dsi_band + Design.dsi_clr + Design.dsi_rib_t + 2 mm")
+    pocket(c, "FpcRelief", sk, "Design.dsi_fpc_d")
+    # screw holes and pan-head counterbores
+    sk = sketch(c, "sk_ScrewHoles", "XZ_Plane", front)
+    for i, (x, z) in enumerate(_dsi_ears()):
+        circle(sk, "sh%d" % i, x, z, "Design.dsi_screw")
+    pocket(c, "ScrewHoles", sk, through=True, side="Symmetric")
+    sk = sketch(c, "sk_Counterbore", "XZ_Plane", "-Design.bez_d")
+    for i, (x, z) in enumerate(_dsi_ears()):
+        circle(sk, "cc%d" % i, x, z, "Design.dsi_cb_d")
+    pocket(c, "Counterbore", sk, "Design.dsi_cb_h", reversed_=True)
+    return report(c)
+
+
+def add_dsi_variant(doc):
+    """Panel envelope, clamp screws and the bezel's M3 hardware for the DSI
+    variant, in the hidden group Variant_DSI."""
+    g = _group(doc, "Variant_DSI", "Variant_DSI")
+    for o in list(g.Group):
+        if o.Name not in ("BezelDSI", "ClampDSI"):
+            doc.removeObject(o.Name)
+    for name in ("BezelDSI", "ClampDSI"):
+        b = doc.getObject(name)
+        if b is not None and b not in g.Group:
+            g.addObject(b)
+    e = lambda x: ev(doc, x)
+    face_t, t, nut_h = e("Design.face_t"), e("Design.dsi_t"), e("Design.dsi_nut_h")
+    w, h, x0, z0 = e("Design.dsi_w"), e("Design.dsi_h"), e("Design.dsi_x"), e("Design.dsi_z")
+    # envelope: outline slab plus the corner nuts (fit check only)
+    shp = Part.makeBox(w, t, h, V(x0 - w / 2, face_t, z0 - h / 2))
+    px, pz = e("Design.dsi_nut_px") / 2, e("Design.dsi_nut_pz") / 2
+    for sx, sz in [(1, 1), (-1, 1), (1, -1), (-1, -1)]:
+        shp = shp.fuse(Part.makeCylinder(e("Design.dsi_nut_od") / 2, nut_h, V(x0 + sx * px, face_t + t, z0 + sz * pz), V(0, 1, 0)))
+    ref = doc.addObject("Part::Feature", "Ref_DSI7")
+    ref.Label = "Ref_DSI7 (Elecrow 7in DSI envelope)"
+    ref.Shape = shp.removeSplitter()
+    g.addObject(ref)
+    _paint(ref, (0.12, 0.25, 0.55))
+    # active area, as a thin plate on the glass (shows the picture is centred)
+    aw, ah = e("Design.dsi_act_w"), e("Design.dsi_act_h")
+    act = doc.addObject("Part::Feature", "Ref_DSI7_Active")
+    act.Shape = Part.makeBox(aw, 0.05, ah, V(x0 + e("Design.dsi_act_dx") - aw / 2, face_t - 0.05,
+                                             e("Design.dsi_act_dz") + z0 - ah / 2))
+    g.addObject(act)
+    _paint(act, (0.85, 0.85, 0.85))
+    hw = _group(doc, "Hw_DSI", "Variant_DSI")
+    yb = e("Design.bez_d") - e("Design.dsi_cb_h")
+    for i, (x, z) in enumerate(_dsi_ears()):
+        fastener(doc, hw, "DSI_ClampScrew%d" % i, "ISO7049-C", "ST2.2",
+                 (e(x), yb, e(z)), axis=(0, 1, 0), length=6.5, colour="black")
+    return "Variant_DSI: envelope, active area, 6 clamp screws (chassis screws are in Hw_Bezel)"
 
 
 def build_chassis_shell(doc):
@@ -557,23 +801,31 @@ def build_rail(doc):
     return report(r)
 
 
-def build_rear_plate(doc):
-    p = new_body(doc, "RearPlate")
+def build_rear_plate(doc, name="RearPlate", aviation=False):
+    """Rear plate. aviation=True builds the variant: no Deutsch shelf, three
+    round panel holes for aviation connectors on the av_* row instead."""
+    p = new_body(doc, name)
     rp_w = "Design.in_w - 2 * Design.rp_clr"
     rp_h = "Design.in_h - 2 * Design.rp_clr"
     sk = sketch(p, "sk_Plate", "XZ_Plane", "-(Design.y_back - Design.rp_t)")
     rect_c(sk, "rp", "0 mm", "0 mm", rp_w, rp_h)
     pad(p, "Plate", sk, "Design.rp_t", reversed_=True)
-    # shelf for the Deutsch housings, running out to the plate's rear face
-    sk = sketch(p, "sk_Shelf", "XY_Plane", "-Design.in_h / 2 + Design.rp_clr")
-    rect_c(sk, "sh", "0 mm", "Design.y_back - Design.shelf_l / 2", "Design.shelf_w", "Design.shelf_l")
-    pad(p, "Shelf", sk, "Design.shelf_top + Design.in_h / 2 - Design.rp_clr")
-    # openings the housings pass through (their walls refill them)
-    sk = sketch(p, "sk_HousingCut", "XZ_Plane", "-Design.y_back")
-    for key in ("dt6", "dtm8", "dtm6"):
-        rect_c(sk, "hc_" + key, "Design.%s_x" % key,
-               "Design.shelf_top + Design.%s_h / 2" % key, "Design.%s_w" % key, "Design.%s_h" % key)
-    pocket(p, "HousingCut", sk, "Design.rp_t", reversed_=True)
+    if aviation:
+        sk = sketch(p, "sk_Aviation", "XZ_Plane", "-Design.y_back")
+        for key, d in (("dtp4", "av_pwr_d"), ("dtm8", "av_spk_d"), ("dtm6", "av_can_d")):
+            circle(sk, "av_" + key, "Design.%s_x" % key, "Design.av_z", "Design." + d)
+        pocket(p, "Aviation", sk, "Design.rp_t", reversed_=True)
+    else:
+        # shelf for the Deutsch housings, running out to the plate's rear face
+        sk = sketch(p, "sk_Shelf", "XY_Plane", "-Design.in_h / 2 + Design.rp_clr")
+        rect_c(sk, "sh", "0 mm", "Design.y_back - Design.shelf_l / 2", "Design.shelf_w", "Design.shelf_l")
+        pad(p, "Shelf", sk, "Design.shelf_top + Design.in_h / 2 - Design.rp_clr")
+        # openings the housings pass through (their walls refill them)
+        sk = sketch(p, "sk_HousingCut", "XZ_Plane", "-Design.y_back")
+        for key in ("dtp4", "dtm8", "dtm6"):
+            rect_c(sk, "hc_" + key, "Design.%s_x" % key,
+                   "Design.shelf_top + Design.%s_h / 2" % key, "Design.%s_w" % key, "Design.%s_h" % key)
+        pocket(p, "HousingCut", sk, "Design.rp_t", reversed_=True)
     # corner screws
     sk = sketch(p, "sk_PlateScrews", "XZ_Plane", "-Design.y_back")
     for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
@@ -582,10 +834,10 @@ def build_rear_plate(doc):
                "%sDesign.in_h / 2 %s Design.post / 2" % ("" if sz > 0 else "-", "-" if sz > 0 else "+"),
                "Design.rp_screw")
     pocket(p, "PlateScrews", sk, "Design.rp_t", reversed_=True)
-    # panel-mount I/O: two USB-C dial ports, mic jack, SMA row
+    # panel-mount I/O: two dual USB-A mounts (dials, general USB), mic jack, SMA row
     sk = sketch(p, "sk_IO", "XZ_Plane", "-Design.y_back")
-    circle(sk, "usb1", "Design.usbc1_x", "Design.io_z", "Design.usbc_d")
-    circle(sk, "usb2", "Design.usbc2_x", "Design.io_z", "Design.usbc_d")
+    circle(sk, "usb1", "Design.usba1_x", "Design.io_z", "Design.usba_d")
+    circle(sk, "usb2", "Design.usba2_x", "Design.io_z", "Design.usba_d")
     circle(sk, "jack", "Design.jack_x", "Design.io_z", "Design.jack_d")
     pocket(p, "IO", sk, "Design.rp_t", reversed_=True)
     sk = sketch(p, "sk_SMA", "XZ_Plane", "-Design.y_back")
@@ -613,7 +865,10 @@ def build_rear_housings(doc, plugin_dir):
     import deutsch_housing_command as dhc
     p = doc.getObject("RearPlate")
     out = []
-    for key, var, label in (("dt6", "DT6P", "Power_DT04_6P"),
+    legacy = doc.getObject("Power_DT04_6P")   # earlier power housing
+    if legacy is not None:
+        doc.removeObject(legacy.Name)
+    for key, var, label in (("dtp4", "DTP4P", "Power_DTP04_4P"),
                             ("dtm8", "DTM8P", "Speakers_DTM04_08PA"),
                             ("dtm6", "DTM6P", "CAN_DTM04_6P")):
         old = doc.getObject(label)
@@ -690,10 +945,657 @@ def add_refs(doc, amp_step=None, pi5_step=None, uc595_step=None):
     return ", ".join(out)
 
 
+# ---------------------------------------------------------------- hardware
+#
+# Purchased parts, for fit checks and renders. Not printed. Fasteners are
+# Fasteners-workbench objects (editable in its dialog); everything else is a
+# Part::Feature. Positions are read from the sheet when the stage runs, so
+# re-run the stage after moving a board or connector.
+#
+# Board mounting, as built: brass female-female standoffs. A screw comes up
+# through the tray slot (or, on a Rail, up from the rail's underside channel)
+# into the standoff, and the board's screw goes down into its top.
+
+HW_COLOURS = {
+    "brass": (0.80, 0.62, 0.28),
+    "black": (0.10, 0.10, 0.11),
+    "zinc": (0.72, 0.73, 0.75),
+    "deutsch": (0.42, 0.42, 0.41),       # grey housing
+    "wedgelock": (0.93, 0.40, 0.08),     # orange wedgelock
+    "cable": (0.06, 0.06, 0.07),
+    "red": (0.72, 0.05, 0.04), "black_w": (0.05, 0.05, 0.05), "orange_w": (0.90, 0.40, 0.05),
+    "white_w": (0.88, 0.88, 0.86), "grey_w": (0.45, 0.45, 0.46), "green_w": (0.10, 0.55, 0.20),
+    "dkgreen_w": (0.05, 0.30, 0.10), "purple_w": (0.45, 0.15, 0.60), "dkpurple_w": (0.25, 0.08, 0.35),
+    "ltgrey_w": (0.70, 0.70, 0.72), "yellow_w": (0.95, 0.80, 0.10),
+    "nickel": (0.80, 0.80, 0.78),
+    "ptfe": (0.93, 0.93, 0.90),
+}
+
+# Deutsch parts: receptacle STEP, plug STEP, housing variant, mated insertion
+# depth of the plug (STEP frame, found by interference scan), and the
+# receptacle's offset from the workbench's DTxxP.FCStd body frame to the
+# canonical housing BREP frame.
+DEUTSCH = {
+    "dtp4": ("DTP 4/c-dtp04-4p-99-3d.stp", "DTP 4/c-dtp06-4s-99-3d.stp", "DTP4P",
+             -21.0, (0.0, -25.035, 12.67), "Power"),
+    "dtm8": ("DTM 8/c-dtm04-08pa-99-3d.stp", "DTM 8/c-dtm06-08sa-99-3d.stp", "DTM8P",
+             -16.5, (0.0, -19.815, 11.19), "Speakers"),
+    "dtm6": ("DTM 6/c-dtm04-6p-99-3d.stp", "DTM 6/c-dtm06-6s-99-3d.stp", "DTM6P",
+             -16.5, (0.0, -19.815, 11.70), "CAN"),
+}
+
+
+# Wire cavities on each plug's rear face (plug STEP frame), the rear face Z,
+# wire OD, and a colour per cavity. DTP takes 12 AWG, DTM 20 AWG.
+HARNESS = {
+    "dtp4": ([(-5.1, -3.4), (5.1, -3.4), (5.1, 3.4), (-5.1, 3.4)], -34.65, 3.2,
+             ("red", "black_w", "orange_w", "white_w")),                      # BATT, GND, ACC, spare
+    "dtm8": ([(x, y) for y in (-3.6, 3.6) for x in (-6.3, -2.1, 2.1, 6.3)], -30.1, 1.6,
+             ("white_w", "ltgrey_w", "grey_w", "black_w", "green_w", "dkgreen_w",
+              "purple_w", "dkpurple_w")),                                      # four speakers, + and -
+    "dtm6": ([(x, y) for x in (-3.6, 3.6) for y in (-4.2, 0.0, 4.2)], -30.1, 1.6,
+             ("yellow_w", "green_w", "black_w", "yellow_w", "green_w", "black_w")),  # CAN H, L, GND x 2
+}
+
+
+def _wire(pts, d):
+    """Round wire swept along a smooth curve through *pts*."""
+    sp = Part.BSplineCurve()
+    sp.interpolate([V(*p) for p in pts])
+    path = Part.Wire(sp.toShape())
+    t = sp.tangent(sp.FirstParameter)[0]
+    circ = Part.Wire(Part.makeCircle(d / 2, V(*pts[0]), t))
+    return path.makePipeShell([circ], True, True)
+
+
+def _harness(key, M):
+    """Wires out of each cavity, gathered into a boot; returns (wires, boot, bundle point, sleeve d)."""
+    cav, zr, od, cols = HARNESS[key]
+    cx = sum(p[0] for p in cav) / len(cav)
+    cy = sum(p[1] for p in cav) / len(cav)
+    span = max(max(abs(p[0] - cx), abs(p[1] - cy)) for p in cav)
+    pack = (od * 1.15 * math.sqrt(len(cav)) / 2) / max(span, 1e-6)
+    wires = []
+    for (x, y), c in zip(cav, cols):
+        bx, by = cx + (x - cx) * pack, cy + (y - cy) * pack
+        pts = [(x, y, zr + 1.0), (x, y, zr - 5.0), ((x + bx) / 2, (y + by) / 2, zr - 14.0),
+               (bx, by, zr - 22.0), (bx, by, zr - 30.0)]
+        w = _wire(pts, od)
+        w.transformShape(M)
+        wires.append((w, c))
+    sleeve_d = od * 1.15 * math.sqrt(len(cav)) + 1.2
+    boot = Part.makeCylinder(sleeve_d / 2 + 0.6, 10.0, V(cx, cy, zr - 34.0), V(0, 0, 1))
+    boot = boot.fuse(Part.makeCone(sleeve_d / 2 + 0.6, sleeve_d / 2 - 0.2, 4.0, V(cx, cy, zr - 24.0), V(0, 0, 1)))
+    boot.transformShape(M)
+    end = M.multiply(V(cx, cy, zr - 34.0))
+    return wires, boot.removeSplitter(), end, sleeve_d
+
+
+def _group(doc, name, parent="Hardware"):
+    g = doc.getObject(name)
+    if g is None:
+        g = doc.addObject("App::DocumentObjectGroup", name)
+    if name != parent:
+        top = _group(doc, parent, parent)
+        if g not in top.Group:
+            top.addObject(g)
+    return g
+
+
+def _clear_group(doc, name):
+    g = doc.getObject(name)
+    if g is not None:
+        for o in list(g.Group):
+            doc.removeObject(o.Name)
+    return _group(doc, name)
+
+
+def _paint(o, colour):
+    if App.GuiUp:
+        o.ViewObject.ShapeColor = HW_COLOURS.get(colour, colour)
+
+
+def _rot(axis):
+    """Rotation taking a part's local +Z (head / top side) onto *axis*."""
+    return App.Rotation(V(0, 0, 1), V(*axis))
+
+
+def fastener(doc, group, name, ftype, dia, base, axis=(0, 0, 1),
+             length=None, width=None, colour="zinc"):
+    """One Fasteners-workbench part. Local +Z is the head / top side.
+
+    Screws: head underside at z = 0, shank along -Z.
+    Spacers and nuts: z = 0 .. height.  Heat-set inserts: z = -length .. 0.
+    """
+    import FastenersCmd
+    f = doc.addObject("Part::FeaturePython", name)
+    FastenersCmd.FSScrewObject(f, ftype, None)
+    if App.GuiUp:
+        FastenersCmd.FSViewProviderTree(f.ViewObject)
+    doc.recompute([f])      # the size enumerations only refresh after a first build
+    f.Diameter = dia
+    doc.recompute([f])
+    if width is not None:
+        f.Width = width
+        doc.recompute([f])
+    if length is not None:
+        if str(length) in f.getEnumerationsOfProperty("Length"):
+            f.Length = str(length)
+        else:
+            f.Length = "Custom"
+            f.LengthCustom = float(length)
+    f.Placement = App.Placement(V(*base), _rot(axis))
+    f.Label = name
+    group.addObject(f)
+    _paint(f, colour)
+    return f
+
+
+def add_board_hardware(doc, parts=("amp", "rails", "pi")):
+    """Standoffs and screws for the amplifier (lower tray) and the SBC (rails)."""
+    out = []
+    if "amp" in parts:
+        out.append(_amp_hardware(doc))
+    if "rails" in parts:
+        out.append(_rail_hardware(doc))
+    if "pi" in parts:
+        out.append(_pi_hardware(doc))
+    return ", ".join(out)
+
+
+def _amp_hardware(doc):
+    g = _clear_group(doc, "Hw_Amplifier")
+    ax, ay = ev(doc, "Design.amp_xc"), ev(doc, "Design.amp_yr")
+    z_tray = ev(doc, "Design.lt_z0 + Design.tray_t")
+    z_board = z_tray + ev(doc, "Design.amp_so")
+    for i, (x, y) in enumerate([(ax - 61.3, ay - 3), (ax + 61.3, ay - 3),
+                                (ax - 61.3, ay - 83), (ax + 61.3, ay - 83)]):
+        fastener(doc, g, "Amp_Standoff%d" % i, "PCBSpacer", "M3", (x, y, z_tray),
+                 width="5.5", length=6, colour="brass")
+        fastener(doc, g, "Amp_ScrewUnder%d" % i, "ISO7380-1", "M3",
+                 (x, y, ev(doc, "Design.lt_z0")), axis=(0, 0, -1), length=6, colour="black")
+        fastener(doc, g, "Amp_ScrewTop%d" % i, "ISO7380-1", "M3",
+                 (x, y, z_board + 1.6), length=4, colour="black")
+    return "amp %d" % len(g.Group)
+
+
+def _rail_tops(doc):
+    z_rail = ev(doc, "Design.ut_z0 + Design.tray_t")
+    return z_rail, z_rail + ev(doc, "Design.rail_h")
+
+
+def _rail_hardware(doc):
+    g = _clear_group(doc, "Hw_Rails")
+    z_ut = ev(doc, "Design.ut_z0")
+    z_rail, rail_top = _rail_tops(doc)
+    ends = (ev(doc, "Design.rail_y0 + Design.rail_end"),
+            ev(doc, "Design.rail_y0 + Design.rail_l - Design.rail_end"))
+    rail_x = []
+    for k in (1, 2):
+        link = doc.getObject("RailLink%d" % k)
+        if link is not None:
+            rail_x.append(link.Placement.Base.x)
+    for i, x in enumerate(rail_x):
+        for j, y in enumerate(ends):
+            fastener(doc, g, "Rail%d_Bolt%d" % (i + 1, j), "ISO4762", "M3",
+                     (x, y, rail_top - ev(doc, "Design.rail_cb_h")), length=10, colour="black")
+            fastener(doc, g, "Rail%d_Nut%d" % (i + 1, j), "ISO4032", "M3",
+                     (x, y, z_ut - 2.4), colour="zinc")
+    return "rails %d" % len(g.Group)
+
+
+def _pi_hardware(doc):
+    old = doc.getObject("Hw_Pi5")              # earlier name of this group
+    if old is not None:
+        for o in list(old.Group):
+            doc.removeObject(o.Name)
+        doc.removeObject(old.Name)
+    g = _clear_group(doc, "Hw_SBC")
+    z_rail, rail_top = _rail_tops(doc)
+    px, py = ev(doc, "Design.pi_x0"), ev(doc, "Design.pi_y0")
+    z_pi = rail_top + ev(doc, "Design.pi_so")
+    z_channel = z_rail + ev(doc, "Design.nut_d")
+    for i, (x, y) in enumerate([(px + 3.5, py + 3.5), (px + 61.5, py + 3.5),
+                                (px + 3.5, py + 52.5), (px + 61.5, py + 52.5)]):
+        fastener(doc, g, "SBC_Standoff%d" % i, "PCBSpacer", "M2.5", (x, y, rail_top),
+                 width="5", length=6, colour="brass")
+        fastener(doc, g, "SBC_ScrewUnder%d" % i, "ISO7045", "M2.5", (x, y, z_channel),
+                 axis=(0, 0, -1), length=6, colour="zinc")
+        fastener(doc, g, "SBC_ScrewTop%d" % i, "ISO7045", "M2.5",
+                 (x, y, z_pi + ev(doc, "Design.sbc_t")),
+                 length=4, colour="zinc")
+    return "sbc %d" % len(g.Group)
+
+
+def add_panel_hardware(doc):
+    """Bezel screws, panel-ear screws, rear-plate screws."""
+    _bezel_hardware(doc)
+    g = _clear_group(doc, "Hw_Screen")
+    dx, dz = ev(doc, "Design.disp_dx"), ev(doc, "Design.disp_dz + Design.ear_dz")
+    epx, epz = ev(doc, "Design.ear_px") / 2, ev(doc, "Design.ear_pz") / 2
+    ear_back = ev(doc, "Design.face_t + Design.disp_t") + 1.67   # ear plate, measured on the vendor STEP
+    for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
+        fastener(doc, g, "Ear_Screw%d" % i, "ISO7049-C", "ST2.2",
+                 (dx + sx * epx, ear_back, dz + sz * epz), axis=(0, 1, 0), length=6.5)
+    g = _clear_group(doc, "Hw_RearPlate")
+    px = ev(doc, "Design.in_w / 2 - Design.post / 2")
+    pz = ev(doc, "Design.in_h / 2 - Design.post / 2")
+    yb = ev(doc, "Design.y_back")
+    for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
+        fastener(doc, g, "RearPlate_Screw%d" % i, "ISO7049-C", "ST2.9",
+                 (sx * px, yb, sz * pz), axis=(0, 1, 0), length=13, colour="black")
+    return "bezel 6, ears 4, rear plate 4"
+
+
+def _bezel_hardware(doc):
+    """ST2.9 x 9.5 pan-head self-tappers through the chassis flange into the
+    bezel bosses (no inserts)."""
+    g = _clear_group(doc, "Hw_Bezel")
+    bx, bz, bzt = ev(doc, "Design.bs_x"), ev(doc, "Design.bs_z"), ev(doc, "Design.bs_zt")
+    y = ev(doc, "Design.bez_d + Design.fl_t")
+    pts = [(bx, bz), (-bx, bz), (bx, -bz), (-bx, -bz), (0, bzt), (0, -bzt)]
+    for i, (x, z) in enumerate(pts):
+        fastener(doc, g, "Bezel_Screw%d" % i, "ISO7049-C", "ST2.9", (x, y, z),
+                 axis=(0, 1, 0), length=9.5, colour="black")
+    return "bezel 6"
+
+
+def _feature(doc, group, name, shape, colour):
+    f = doc.addObject("Part::Feature", name)
+    f.Shape = shape
+    group.addObject(f)
+    _paint(f, colour)
+    return f
+
+
+def _hex(af, h, base, axis):
+    """Hex prism, across-flats *af*, height *h* along *axis* from *base*."""
+    r = af / math.sqrt(3)
+    pts = [V(r * math.cos(math.radians(30 + 60 * k)), r * math.sin(math.radians(30 + 60 * k)), 0)
+           for k in range(7)]
+    s = Part.Face(Part.makePolygon(pts)).extrude(V(0, 0, h))
+    s.Placement = App.Placement(V(*base), _rot(axis))
+    return s
+
+
+def _cyl(d, h, base, axis):
+    return Part.makeCylinder(d / 2, h, V(*base), V(*axis))
+
+
+def _cable(start, d, runs, bend_r=12.0):
+    """Round cable swept along a polyline with filleted corners."""
+    pts = [V(*start)]
+    for v in runs:
+        pts.append(pts[-1] + V(*v))
+    edges = []
+    p0 = pts[0]
+    for i in range(1, len(pts) - 1):
+        a, b, c = pts[i - 1], pts[i], pts[i + 1]
+        u1 = (b - a).normalize()
+        u2 = (c - b).normalize()
+        t1 = b - u1 * bend_r
+        t2 = b + u2 * bend_r
+        edges.append(Part.LineSegment(p0, t1).toShape())
+        mid = b + ((u2 - u1).normalize()) * (bend_r * (math.sqrt(2) - 1))
+        edges.append(Part.Arc(t1, mid, t2).toShape())
+        p0 = t2
+    edges.append(Part.LineSegment(p0, pts[-1]).toShape())
+    path = Part.Wire(edges)
+    circ = Part.Wire(Part.makeCircle(d / 2, pts[0], (pts[1] - pts[0]).normalize()))
+    return path.makePipeShell([circ], True, True)
+
+
+def add_rear_io(doc):
+    """Dual USB-A mounts, SMA and 3.5 mm jack bulkheads, plus stub antennas on SMA 2 and 3."""
+    g = _clear_group(doc, "Hw_RearIO")
+    ga = _clear_group(doc, "Hw_Antennas")
+    yb = ev(doc, "Design.y_back")
+    yi = yb - ev(doc, "Design.rp_t")
+    z = ev(doc, "Design.io_z")
+    out, back = (0, 1, 0), (0, -1, 0)
+    # Dual USB-A 3.0 flush mount: 1-1/4 in (31.75 mm) flange with both ports
+    # outside, threaded body and ring nut inside, two cables out of the tail.
+    # Listed as 1-4/5 in (45.7 mm) overall. The nut and tail sizes are
+    # estimates until the part is measured.
+    fl_d, fl_t, overall = 31.75, 3.0, 45.7
+    nut_d, nut_t, tail_d = 36.0, 4.0, 24.0
+    for i, key in enumerate(("usba1_x", "usba2_x")):
+        x = ev(doc, "Design." + key)
+        d = ev(doc, "Design.usba_d") - 0.5
+        body_l = overall - fl_t
+        s = _cyl(fl_d, fl_t, (x, yb, z), out)
+        for dx in (-7.5, 7.5):   # the two USB-A mouths
+            s = s.cut(Part.makeBox(13.0, 8.0, 5.8, V(x + dx - 6.5, yb - 5.0, z - 2.9)))
+        s = s.fuse(_cyl(d, 22.0, (x, yb - 22.0, z), out))
+        s = s.fuse(_cyl(nut_d, nut_t, (x, yi - nut_t, z), out))
+        s = s.fuse(_cyl(tail_d, body_l - 22.0, (x, yb - body_l, z), out))
+        _feature(doc, g, "USBA_Mount%d" % (i + 1), s.removeSplitter(), "black")
+        for j, dx in enumerate((-4.0, 4.0)):
+            _feature(doc, g, "USBA_Cable%d%s" % (i + 1, "ab"[j]),
+                     _cable((x + dx, yb - body_l, z), 5.0, [(0, -16, 0), (0, 0, -18)], 8.0), "cable")
+    # SMA bulkheads: threaded body and nut outside, hex body inside, RG178 pigtail
+    x0, p, n = ev(doc, "Design.sma_x0"), ev(doc, "Design.sma_p"), int(ev(doc, "Design.sma_n"))
+    for i in range(n):
+        x = x0 + i * p
+        s = _cyl(6.35, 9.5, (x, yb, z), out)
+        s = s.fuse(_hex(8.0, 2.0, (x, yb, z), out))
+        s = s.fuse(_hex(8.0, 4.0, (x, yi - 4.0, z), out))
+        s = s.fuse(_cyl(4.0, 6.0, (x, yi - 10.0, z), out))
+        s = s.cut(_cyl(4.6, 4.0, (x, yb + 5.6, z), out))
+        _feature(doc, g, "SMA_Bulkhead%d" % (i + 1), s.removeSplitter(), "brass")
+        _feature(doc, g, "SMA_Pin%d" % (i + 1),
+                 _cyl(4.4, 3.5, (x, yb + 5.6, z), out).fuse(_cyl(1.0, 4.0, (x, yb + 8.0, z), out)),
+                 "ptfe")
+        _feature(doc, g, "SMA_Pigtail%d" % (i + 1),
+                 _cable((x, yi - 10.0, z), 2.6, [(0, -18, 0), (0, 0, -14)], bend_r=8.0), "cable")
+        if i == 0:
+            continue   # SMA 1 is GNSS: the active antenna is remote, on a cable
+        a = _cyl(9.0, 12.0, (x, yb + 9.5, z), out)
+        a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z)))
+        a = a.fuse(_cyl(10.0, 90.0, (x, yb + 24.0, z), (0, 0, 1)))
+        a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z + 90.0)))
+        _feature(doc, ga, "Antenna_SMA%d" % (i + 1), a.removeSplitter(), "black")
+    # 3.5 mm mic jack: a TRS panel-mount extension (M6 x 6.9 mm thread, 8 mm
+    # knurled nut, moulded body 12.4 mm across and 34.5 mm long behind the
+    # plate). Its plug goes into the mic socket of the sound card or headset
+    # splitter.
+    x = ev(doc, "Design.jack_x")
+    thread, body_d, body_l = 6.9, 12.4, 34.5
+    s = _cyl(6.0, thread - ev(doc, "Design.rp_t"), (x, yb, z), out)
+    s = s.fuse(_cyl(8.0, 2.0, (x, yb, z), out))
+    s = s.cut(_cyl(3.6, 5.0, (x, yb - 1.0, z), out))
+    s = s.fuse(_cyl(body_d, body_l, (x, yi - body_l, z), out))
+    _feature(doc, g, "MicJack", s.removeSplitter(), "black")
+    _feature(doc, g, "MicJack_Cable", _cable((x, yi - body_l, z), 3.5, [(0, -14, 0), (0, 0, -16)], 8.0),
+             "cable")
+    return "rear io %d, antennas %d" % (len(g.Group), len(ga.Group))
+
+
+def _wedgelock_split(shape, plug):
+    """Split a TE connector (STEP frame, mating end at Z max) into housing and
+    wedgelock face compounds. TE ships each connector as one fused solid, so
+    the wedgelock is found by position: on a plug it is the face plate inside
+    the front rim, on a receptacle the floor of the shroud.
+    """
+    zt = shape.BoundBox.ZMax
+
+    def inner_box(z):
+        sec = shape.section(Part.makePlane(400, 400, V(-200, -200, z)))
+        wires = sorted((Part.Wire(e) for e in Part.sortEdges(sec.Edges)),
+                       key=lambda w: -w.BoundBox.DiagonalLength)
+        for w in wires[1:]:
+            b = w.BoundBox
+            if abs(b.Center.x) < 1.0 and b.XLength > 8 and b.YLength > 6:
+                return b
+        return None
+
+    if plug:
+        box = inner_box(zt - 0.5)
+        zlo, zhi = zt - 6.0, zt - 0.5
+    else:
+        box = None
+        for dz in range(10, 24):      # widest section of the shroud cavity
+            b = inner_box(zt - dz)
+            if b is not None and (box is None or
+                                  b.XLength * b.YLength > box.XLength * box.YLength):
+                box = b
+        zlo, zhi = zt - 30.0, zt - 8.0
+    if box is None:
+        return shape, None
+
+    def inside(p, inset=0.25):
+        return (box.XMin + inset < p.x < box.XMax - inset and
+                box.YMin + inset < p.y < box.YMax - inset)
+
+    floors = [f for f in shape.Faces
+              if f.Surface.TypeId == "Part::GeomPlane" and f.normalAt(0, 0).z > 0.99
+              and zlo < f.CenterOfMass.z < zhi and inside(f.CenterOfMass)]
+    if not floors:
+        return shape, None
+    floor_z = max(floors, key=lambda f: f.Area).CenterOfMass.z
+    wl, rest = [], []
+    for f in shape.Faces:
+        c = f.CenterOfMass
+        (wl if inside(c) and floor_z - 3.0 <= c.z <= floor_z + 0.05 else rest).append(f)
+    return Part.Compound(rest), Part.Compound(wl)
+
+
+def add_deutsch(doc, deutsch_dir, plugin_dir, keys=("dtp4", "dtm8", "dtm6")):
+    """TE receptacles in the printed housings, mating plugs seated, cable tails.
+
+    *deutsch_dir* is TrailCurrentCommonCADFiles/Deutsch-CAD; *plugin_dir* is the
+    TrailCurrent FreeCAD Tools workbench folder (for the housing frame maths).
+    Each receptacle sits in its housing exactly as in the workbench's
+    DTxxP.FCStd; the plug is mated at the depth found by interference scan.
+    Housings are grey and wedgelocks orange (separate features). One wire leaves
+    each cavity and the wires gather into a heat-shrink boot and sleeve.
+    """
+    import os
+    import sys
+    if plugin_dir not in sys.path:
+        sys.path.append(plugin_dir)
+    import deutsch_housing_geometry as dhg
+    g = _group(doc, "Hw_Deutsch")
+    gp = _group(doc, "Hw_Harness")
+    yb = ev(doc, "Design.y_back")
+    zs = ev(doc, "Design.shelf_top")
+    out = []
+    for key in keys:
+        rec, plug, var, depth, off, role = DEUTSCH[key]
+        stale = ["%s_Receptacle" % role, "%s_Receptacle_Wedgelock" % role, "%s_Plug" % role,
+                 "%s_Plug_Wedgelock" % role, "%s_Cable" % role, "%s_Boot" % role]
+        stale += [o.Name for o in doc.Objects if o.Name.startswith("%s_Wire" % role)]
+        for n in stale:
+            if doc.getObject(n) is not None:
+                doc.removeObject(n)
+        x = ev(doc, "Design.%s_x" % key)
+        anchor = dhg.edge_anchor(V(x, yb, zs), V(0, -1, 0), var)
+        H = dhg.housing_matrix(anchor, V(-1, 0, 0), V(0, -1, 0), V(0, 0, 1))
+        T = App.Matrix()
+        T.move(V(*off))
+        R = App.Matrix()
+        R.rotateX(math.pi / 2)
+        W = H.multiply(T.multiply(R))           # receptacle STEP frame -> world
+        r, rw = _wedgelock_split(Part.read(os.path.join(deutsch_dir, rec)), False)
+        r.transformShape(W)
+        _feature(doc, g, "%s_Receptacle" % role, r, "deutsch")
+        if rw is not None:
+            rw.transformShape(W)
+            _feature(doc, g, "%s_Receptacle_Wedgelock" % role, rw, "wedgelock")
+        M = App.Matrix()
+        M.move(V(0, 0, depth))
+        F = App.Matrix()
+        F.rotateY(math.pi)
+        P = W.multiply(M.multiply(F))           # plug STEP frame -> world, mated
+        s, sw = _wedgelock_split(Part.read(os.path.join(deutsch_dir, plug)), True)
+        s.transformShape(P)
+        pl = _feature(doc, gp, "%s_Plug" % role, s, "deutsch")
+        if sw is not None:
+            sw.transformShape(P)
+            _feature(doc, gp, "%s_Plug_Wedgelock" % role, sw, "wedgelock")
+        wires, boot, end, dia = _harness(key, P)
+        for i, (w, c) in enumerate(wires):
+            _feature(doc, gp, "%s_Wire%d" % (role, i + 1), w, c)
+        _feature(doc, gp, "%s_Boot" % role, boot, "cable")
+        _feature(doc, gp, "%s_Cable" % role,
+                 _cable((end.x, end.y - 1.0, end.z), dia, [(0, 16, 0), (0, 0, -45)], bend_r=12.0), "cable")
+        out.append("%s Y %.1f..%.1f" % (role, r.BoundBox.YMin, r.BoundBox.YMax))
+    return ", ".join(out)
+
+
+# ---------------------------------------------------------------- modules
+#
+# Vendor STEP models keep their colours only through the GUI importer, so
+# these stages need the GUI. Each model is reduced to one Part::Feature per
+# colour (Radxa's Q6A model is about 1,300 solids), which also exports to
+# glTF with one material each.
+
+Q6A_ORIGIN = (58.6789, 27.4646, 0.0)   # PCB corner (HDMI side, GPIO end) in Radxa's STEP frame
+# Radxa's model carries no colours, so parts are coloured by name, matched
+# against photos of the board: dark green PCB, steel connector shells, tan
+# capacitors, everything else black.
+Q6A_RULES = (
+    (r"^RS701_V1_\d*$", (0.10, 0.27, 0.15)),                        # PCB
+    (r"^(HDMI|484060001|LPJG0926|USB-16PIN|TF-008|SHELL|MICRO-RFB01)",  # shells, u.FL
+     (0.78, 0.78, 0.76)),
+    (r"^C\d*$", (0.60, 0.48, 0.32)),                                 # capacitors
+    (r"^2P0(402|201)R", (0.42, 0.40, 0.37)),                          # 0402/0201 passives
+    (r"", (0.07, 0.07, 0.075)),                                       # ICs, headers, jacks
+)
+BUCK_RECOLOUR = {                      # the vendor model is grey; the module is a blue Mini560-style board
+    (0.68, 0.71, 0.74): (0.05, 0.22, 0.60),   # PCB
+    (0.57, 0.57, 0.57): (0.18, 0.18, 0.19),   # moulded inductor
+    (1.0, 1.0, 1.0): (0.80, 0.80, 0.78),      # tinned castellations
+}
+
+
+def _colour_groups(step, rules=None):
+    """[(rgb, compound of faces in world position)] for a STEP file, one per colour.
+
+    Colours come from the STEP, or with *rules* ((label regex, rgb), ...) from
+    each part's name, first match wins.
+    """
+    import re
+    import ImportGui
+    if not App.GuiUp:
+        return [((0.5, 0.5, 0.5), Part.read(step))]
+    tmp = App.newDocument("StepColours")
+    try:
+        ImportGui.insert(step, tmp.Name)
+        groups = {}
+        for o in tmp.Objects:
+            if o.TypeId != "Part::Feature" or o.Shape.isNull():
+                continue
+            sh = o.Shape.copy()
+            sh.Placement = o.getGlobalPlacement()
+            if not sh.BoundBox.isValid() or sh.BoundBox.DiagonalLength > 1e4:
+                continue
+            faces = sh.Faces
+            if rules:
+                cols = [next(c for rx, c in rules if re.match(rx, o.Label))]
+            else:
+                cols = [m.DiffuseColor[:3] for m in o.ViewObject.ShapeAppearance]
+            for i, f in enumerate(faces):
+                c = cols[i] if len(cols) == len(faces) else cols[0]
+                key = tuple(round(v, 2) for v in c)
+                groups.setdefault(key, []).append(f)
+        return [(k, Part.Compound(v)) for k, v in sorted(groups.items(), key=lambda kv: -len(kv[1]))]
+    finally:
+        App.closeDocument(tmp.Name)
+
+
+def _ref_group(doc, name, step, base, recolour=None, rules=None):
+    """Colour-grouped reference model in its own group, moved by *base*."""
+    g = doc.getObject(name)
+    if g is not None:
+        for o in list(g.Group):
+            doc.removeObject(o.Name)
+    else:
+        g = doc.addObject("App::DocumentObjectGroup", name)
+    for i, (rgb, comp) in enumerate(_colour_groups(step, rules)):
+        f = doc.addObject("Part::Feature", "%s_%02d" % (name, i))
+        f.Shape = comp
+        f.Placement = App.Placement(V(*base), App.Rotation())
+        g.addObject(f)
+        if App.GuiUp:
+            f.ViewObject.ShapeColor = (recolour or {}).get(rgb, rgb)
+    return g
+
+
+def add_sbc(doc, step):
+    """Radxa Dragon Q6A on the rails (replaces the earlier Pi 5 reference).
+
+    It is Pi form factor: 85 x 56, the same 58 x 49 holes, HDMI on the front
+    edge and USB/Ethernet at +X, so the rails and standoffs are unchanged.
+    """
+    old = doc.getObject("Ref_Pi5")
+    if old is not None:
+        doc.removeObject(old.Name)
+    z = ev(doc, "Design.ut_z0 + Design.tray_t + Design.rail_h + Design.pi_so")
+    base = (ev(doc, "Design.pi_x0") - Q6A_ORIGIN[0], ev(doc, "Design.pi_y0") - Q6A_ORIGIN[1],
+            z - Q6A_ORIGIN[2])
+    g = _ref_group(doc, "Ref_DragonQ6A", step, base, rules=Q6A_RULES)
+    return "q6a %d colour groups" % len(g.Group)
+
+
+def add_buck(doc, step):
+    """Generic buck converter on the upper tray, zip-tied through two slot rows."""
+    zt = ev(doc, "Design.ut_z0 + Design.tray_t")
+    x, y = ev(doc, "Design.buck_x"), ev(doc, "Design.buck_y")
+    g = _ref_group(doc, "Ref_Buck", step, (x, y, zt), BUCK_RECOLOUR)
+    top = max(o.Shape.BoundBox.ZMax for o in g.Group)
+    # cable tie: over the module, down through the slots either side, under the tray
+    gt = _clear_group(doc, "Hw_Modules")
+    w, t = 4.8, 1.2
+    yp = ev(doc, "Design.row_p")
+    y0, y1 = y - yp, y + yp
+    zb = ev(doc, "Design.ut_z0") - t
+    tie = Part.makeBox(w, y1 - y0 + t, t, V(x - w / 2, y0 - t / 2, top))
+    tie = tie.fuse(Part.makeBox(w, y1 - y0 + t, t, V(x - w / 2, y0 - t / 2, zb)))
+    for yy in (y0, y1):
+        tie = tie.fuse(Part.makeBox(w, t, top - zb + t, V(x - w / 2, yy - t / 2, zb)))
+    tie = tie.fuse(Part.makeBox(w + 2.0, 5.0, 3.6, V(x - w / 2 - 1.0, y1 - 5.5, top + t)))
+    _feature(doc, gt, "Buck_CableTie", tie.removeSplitter(), "black")
+    return "buck %d colour groups, tie" % len(g.Group)
+
+
+def _aviation_pair(x, z, d, yb, yi):
+    """Panel socket and mated plug for a round aviation connector of thread *d*."""
+    out = (0, 1, 0)
+    sock = _cyl(d + 5.0, 2.0, (x, yb, z), out)                       # front flange
+    sock = sock.fuse(_cyl(d - 0.4, 12.0, (x, yb, z), out))          # threaded shroud
+    sock = sock.fuse(_cyl(d - 0.4, yb - yi + 4.0, (x, yi - 4.0, z), out))
+    sock = sock.fuse(_hex(d + 4.0, 3.0, (x, yi - 3.0, z), out))     # panel nut inside
+    sock = sock.fuse(_cyl(d - 5.0, 8.0, (x, yi - 12.0, z), out))    # solder cups
+    insert = _cyl(d - 2.4, 1.0, (x, yb + 10.6, z), out)
+    plug = _cyl(d + 3.5, 13.0, (x, yb + 3.0, z), out)               # coupling nut
+    for k in range(6):                                               # knurl rings
+        plug = plug.cut(_cyl(d + 4.5, 0.6, (x, yb + 4.5 + 2.0 * k, z), out)
+                        .cut(_cyl(d + 2.9, 0.6, (x, yb + 4.5 + 2.0 * k, z), out)))
+    plug = plug.fuse(_cyl(d + 1.0, 18.0, (x, yb + 16.0, z), out))
+    plug = plug.fuse(Part.makeCone((d + 1.0) / 2, 4.0, 10.0, V(x, yb + 34.0, z), V(*out)))
+    return sock.removeSplitter(), insert, plug.removeSplitter()
+
+
+def add_aviation(doc):
+    """Concept variant: round aviation connectors on RearPlateAviation (hidden)."""
+    g = _clear_group(doc, "Hw_Aviation")
+    top = _group(doc, "Variant_Aviation", "Variant_Aviation")
+    if g not in top.Group:
+        hw = doc.getObject("Hardware")
+        if hw is not None and g in hw.Group:
+            hw.removeObject(g)
+        top.addObject(g)
+    plate = doc.getObject("RearPlateAviation")
+    if plate is not None and plate not in top.Group:
+        top.addObject(plate)
+    yb = ev(doc, "Design.y_back")
+    yi = yb - ev(doc, "Design.rp_t")
+    z = ev(doc, "Design.av_z")
+    for key, dkey, role, cable in (("dtp4", "av_pwr_d", "Power", 8.0),
+                                   ("dtm8", "av_spk_d", "Speakers", 7.0),
+                                   ("dtm6", "av_can_d", "CAN", 6.0)):
+        x = ev(doc, "Design.%s_x" % key)
+        d = ev(doc, "Design." + dkey) - 0.2
+        sock, insert, plug = _aviation_pair(x, z, d, yb, yi)
+        _feature(doc, g, "Av_%s_Socket" % role, sock, "nickel")
+        _feature(doc, g, "Av_%s_Insert" % role, insert, "black")
+        _feature(doc, g, "Av_%s_Plug" % role, plug, "nickel")
+        _feature(doc, g, "Av_%s_Cable" % role,
+                 _cable((x, yb + 42.0, z), cable, [(0, 22, 0), (0, 0, -40)], bend_r=14.0), "cable")
+    return "aviation %d" % len(g.Group)
+
+
 def tidy(doc):
-    """Hide sketches/origins, show only each Body's Tip, hide the master Rail."""
+    """Colour the printed parts, hide sketches/origins, show only each Body's
+    Tip, hide the variants and the master Rail."""
     if not App.GuiUp:
         return "no GUI"
+    for name, c in COLOURS.items():
+        b = doc.getObject(name)
+        if b is not None:
+            b.ViewObject.ShapeColor = c
+            b.Tip.ViewObject.ShapeColor = c
     for o in doc.Objects:
         if o.TypeId in ("Sketcher::SketchObject", "App::Origin", "App::Plane",
                         "App::Line", "App::Point"):
@@ -702,5 +1604,14 @@ def tidy(doc):
         for f in b.Group:
             if f.TypeId.startswith("PartDesign::"):
                 f.ViewObject.Visibility = (f is b.Tip)
-        b.ViewObject.Visibility = True
+        b.ViewObject.Visibility = b.Name not in VARIANTS + ("Rail",)   # Rail shows through its links
+    for gname in VARIANT_GROUPS:
+        g = doc.getObject(gname)
+        if g is None:
+            continue
+        for o in [g] + list(g.Group):
+            o.ViewObject.Visibility = False
+            if o.TypeId == "App::DocumentObjectGroup":
+                for c in o.Group:
+                    c.ViewObject.Visibility = False
     return "tidy"

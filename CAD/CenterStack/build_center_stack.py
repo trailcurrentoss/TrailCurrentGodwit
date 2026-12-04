@@ -39,10 +39,21 @@ Every Body is drawn flat (Z 0..thk) in the coordinates of the frame it sits
 in, so its link placement is just an axis swap plus a thickness offset, and
 the CAM jobs only translate clones onto the sheet.
 
+Variants
+    din        GodwitCenterStack.FCStd: a double-DIN opening and a plywood
+               cage for the Godwit double-DIN enclosure.
+    dsi        GodwitCenterStackDSI.FCStd: a Waveshare 10.1-DSI-TOUCH-B panel
+               screwed straight onto the fascia face, with the Pi on the
+               back of the panel. No cage, no deck slots in the sides.
+               Cut with a 1/8 in cutter (TOOL_D), so the panel's M2.5
+               screw holes come out of the same job as everything else.
+    The base, top, rear brace and dial plates are the same in both.
+
 Run inside FreeCAD (stage by stage keeps each call short):
 
     import sys; sys.path.insert(0, "<repo>/CAD/CenterStack")
     import build_center_stack as cs
+    cs.use("din")           # or "dsi"
     doc = cs.start()
     for p in cs.PARTS: cs.build_part(doc, p)
     cs.build_assembly(doc); cs.add_refs(doc); cs.tidy(doc)
@@ -56,18 +67,16 @@ import Sketcher
 
 V = App.Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
-DOC_NAME = "GodwitCenterStack"
-FILE = os.path.join(HERE, DOC_NAME + ".FCStd")
 SHEET = "Design"
 EXPORTS = os.path.normpath(os.path.join(HERE, "..", "exports"))
 
 # alias, value, note. Rows that start with "#" are section headings.
 # Aliases avoid FreeCAD unit names (t, W, H, ...), which the sheet rejects.
-PARAMS = [
+PARAMS_COMMON = [
     ("#", "Sheet stock", ""),
     ("thk", "5.2 mm", "MEASURED sheet thickness. ProWood 1/4 in sande is sold as 5.2 mm; caliper yours and set it"),
     ("fit", "0.2 mm", "box-joint clearance between neighbouring fingers"),
-    ("tool_d", "6.35 mm", "cutter diameter (1/4 in O-flute)"),
+    ("tool_d", "6.35 mm", "cutter diameter: 1/4 in O-flute (dsi: 1/8 in, see TOOL_D)"),
     ("ws", "7 mm", "T-joint slot width; must exceed the cutter, so it exceeds the sheet (slots alternate sides)"),
     ("bear", "0.1 mm", "clearance on the slot wall a tab bears against"),
     ("#", "Stand", ""),
@@ -81,6 +90,9 @@ PARAMS = [
     ("v_e", "=thk * tan(tilt) + foot_gap", "fascia bottom edge, up its face"),
     ("top_w", "=(base_d - stack_h * sin(tilt)) / cos(tilt)", "top panel depth, so it meets the back of the sides"),
     ("y_sb0", "=thk / cos(tilt)", "front end of the side/base joint"),
+]
+
+PARAMS_DIN = [
     ("#", "Double-DIN opening and cage", ""),
     ("din_ap_w", "182 mm", "double-DIN opening width (ISO 7736 180 mm unit + clearance)"),
     ("din_ap_h", "104 mm", "double-DIN opening height (100 mm unit + clearance)"),
@@ -102,6 +114,37 @@ PARAMS = [
     ("m5_w", "7 mm", "M5 slot width in the cheeks"),
     ("m5_ext", "3 mm", "slot overrun past the first and last column"),
     ("acc_w", "14 mm", "screwdriver access slot width in the sides"),
+]
+
+# Waveshare 10.1-DSI-TOUCH-B, from Waveshare's outline drawing (product page,
+# "10.1-DSI-TOUCH-B-details-size.jpg"). "Front" is the glass side, in the
+# drawing's landscape orientation: the connector board is LEFT of centre.
+PARAMS_DSI = [
+    ("#", "Waveshare 10.1-DSI-TOUCH-B panel (Waveshare outline drawing; caliper yours)", ""),
+    ("dsp_w", "245.8 mm", "glass width"),
+    ("dsp_h", "153.58 mm", "glass height"),
+    ("dsp_t", "8.55 mm", "glass front to the metal back plate"),
+    ("dsp_stud", "4.2 mm", "the M2.5 studs and connector board stand this far off the back plate (12.75 overall - 8.55)"),
+    ("dsp_fr_w", "237.4 mm", "metal back frame width"),
+    ("dsp_fr_h", "145.4 mm", "metal back frame height"),
+    ("dsp_fr_l", "1.6 mm", "glass edge to the frame on the side that is left seen from the BACK (6.8 mm on the other side)"),
+    ("dsp_fr_b", "4.38 mm", "glass bottom edge to the frame (3.8 mm at the top)"),
+    ("dsp_hp_x", "218 mm", "M2.5 stud pitch across; the studs are centred in the frame (9.7 mm in from each side)"),
+    ("dsp_hp_y", "133 mm", "M2.5 stud pitch up (6.2 mm in from the frame top and bottom)"),
+    ("dsp_ox", "=dsp_w / 2 - dsp_fr_l - dsp_fr_w / 2", "stud pattern centre, right of the glass centre seen from the front"),
+    ("dsp_oy", "=dsp_fr_b + dsp_fr_h / 2 - dsp_h / 2", "stud pattern centre, above the glass centre"),
+    ("#", "Panel on the fascia", ""),
+    ("v_dsp", "214 mm", "glass centre, up the face from the base top"),
+    ("v_hp", "=v_dsp + dsp_oy", "stud pattern centre, up the face"),
+    ("seat_d", "8 mm", "stud seat in the front face; locates the panel's studs"),
+    ("seat_pk", "1 mm", "stud seat depth"),
+    ("hole_d", "3.4 mm", "M2.5 clearance hole through each seat; a little over the 1/8 in (3.175 mm) cutter so the hole pass can cut it"),
+    ("win_land", "9 mm", "fascia kept round each stud: stud centre to the window edge"),
+    ("win_w", "=dsp_hp_x - 2 * win_land", "window for the connector board, the DSI cable and the Pi's standoffs"),
+    ("win_h", "=dsp_hp_y - 2 * win_land", "window height"),
+]
+
+PARAMS_DIALS = [
     ("#", "Climate opening and dial plates", ""),
     ("cl_ap_w", "182 mm", "climate opening width (matches the DIN opening)"),
     ("cl_ap_h", "78 mm", "climate opening height (1.5-DIN 75 mm + clearance; clears a 66 mm Waveshare knob)"),
@@ -147,7 +190,44 @@ COLOURS = {
     "DialPlateWave": (0.30, 0.31, 0.33),
 }
 
-PARTS = ["Fascia", "Side", "Base", "Top", "Rear", "Deck", "Cheek", "DialPlateCrow", "DialPlateWave"]
+# Cutter per variant. The dsi stand is cut with one 1/8 in bit so its M2.5
+# holes need no second tool. Same row as the 1/4 in value: the sheet layout
+# (and so every alias) is identical in both variants.
+TOOL_D = {
+    "din": ("6.35 mm", "cutter diameter (1/4 in O-flute)"),
+    "dsi": ("3.175 mm", "cutter diameter (1/8 in O-flute: Makera tool 1, the 12 mm one)"),
+}
+
+
+def _with_tool(params, variant):
+    v, note = TOOL_D[variant]
+    return [(a, v, note) if a == "tool_d" else (a, x, n) for a, x, n in params]
+
+
+VARIANTS = {
+    "din": dict(doc="GodwitCenterStack", step="Godwit_CenterStack.step",
+                params=_with_tool(PARAMS_COMMON + PARAMS_DIN + PARAMS_DIALS, "din"),
+                parts=["Fascia", "Side", "Base", "Top", "Rear", "Deck", "Cheek", "DialPlateCrow",
+                       "DialPlateWave"]),
+    "dsi": dict(doc="GodwitCenterStackDSI", step="Godwit_CenterStack_DSI.step",
+                params=_with_tool(PARAMS_COMMON + PARAMS_DSI + PARAMS_DIALS, "dsi"),
+                parts=["Fascia", "Side", "Base", "Top", "Rear", "DialPlateCrow", "DialPlateWave"]),
+}
+
+
+def use(name):
+    """Pick the variant every later call works on."""
+    global VARIANT, DOC_NAME, FILE, PARAMS, PARTS
+    v = VARIANTS[name]
+    VARIANT = name
+    DOC_NAME = v["doc"]
+    FILE = os.path.join(HERE, DOC_NAME + ".FCStd")
+    PARAMS = v["params"]
+    PARTS = v["parts"]
+    return DOC_NAME
+
+
+use("din")
 
 
 # ---------------------------------------------------------------- helpers
@@ -335,13 +415,39 @@ def shape_fascia():
         jedge("FT", True, True, ("y", P("stack_h")), ("y", P("stack_h") + " - " + T)),
         jedge("FS", True, True, ("x", "-" + HW), ("x", "-" + HW + " + " + T)),
     ]
+    if VARIANT == "dsi":
+        upper = rect("Design.dsp_ox - Design.win_w / 2", "Design.dsp_ox + Design.win_w / 2",
+                     "Design.v_hp - Design.win_h / 2", "Design.v_hp + Design.win_h / 2")
+    else:
+        upper = rect("-Design.din_ap_w / 2", "Design.din_ap_w / 2",
+                     "Design.v_din - Design.din_ap_h / 2", "Design.v_din + Design.din_ap_h / 2")
     holes = [
-        rect("-Design.din_ap_w / 2", "Design.din_ap_w / 2",
-             "Design.v_din - Design.din_ap_h / 2", "Design.v_din + Design.din_ap_h / 2"),
+        upper,
         rect("-Design.cl_ap_w / 2", "Design.cl_ap_w / 2",
              "Design.v_cl - Design.cl_ap_h / 2", "Design.v_cl + Design.cl_ap_h / 2"),
     ]
     return outline(edges), holes, _bolt_circles()
+
+
+def _stud_xy():
+    """The panel's four M2.5 studs, in the fascia's (u, v)."""
+    return [("Design.dsp_ox %s Design.dsp_hp_x / 2" % sx, "Design.v_hp %s Design.dsp_hp_y / 2" % sv)
+            for sx in ("+", "-") for sv in ("+", "-")]
+
+
+# Pockets cut into a part's TOP face (the face that is up on the sheet):
+# part -> [(sketch, feature, circles [(x, y, d)], depth or None = through all)].
+# Through-all pockets are holes too small for the 1/4 in cutter; they come
+# AFTER every feature the 1/4 in job cuts (see build_cam CAM_SOURCE).
+def pockets(name):
+    if name == "DialPlateWave":
+        return [("sk_WaveRecess", "WaveRecess",
+                 [("%sDesign.dial_x" % s, P("v_cl"), P("ws_d")) for s in ("", "-")], P("ws_pk"))]
+    if name == "Fascia" and VARIANT == "dsi":
+        # the fascia's top face is its FRONT face (see L_Fascia)
+        return [("sk_StudSeats", "StudSeats", [(x, y, P("seat_d")) for x, y in _stud_xy()], P("seat_pk")),
+                ("sk_StudHoles", "StudHoles", [(x, y, P("hole_d")) for x, y in _stud_xy()], None)]
+    return []
 
 
 def _bolt_circles():
@@ -367,6 +473,8 @@ def shape_side():
         jedge("FS", False, True, ("Fw", "0 mm"), ("Fw", T)),
     ]
     holes = []
+    if VARIANT == "dsi":            # no cage: plain sides
+        return outline(edges), holes, []
     for vd in (P("vdl"), P("vdu")):
         for j, tw in enumerate((P("tab_w0"), P("tab_w1"))):
             w0 = "%s - Design.ws / 2" % tw
@@ -476,7 +584,8 @@ SHAPES = {"Fascia": shape_fascia, "Side": shape_side, "Base": shape_base, "Top":
 
 # ---------------------------------------------------------------- stages
 
-def start(path=FILE):
+def start(path=None):
+    path = path or FILE
     if DOC_NAME in App.listDocuments():
         doc = App.getDocument(DOC_NAME)
     elif os.path.exists(path):
@@ -485,6 +594,20 @@ def start(path=FILE):
         doc = App.newDocument(DOC_NAME)
         doc.saveAs(path)
     sh = doc.getObject(SHEET) or doc.addObject("Spreadsheet::Sheet", SHEET)
+    # Moving an alias corrupts the model: FreeCAD rewrites every expression
+    # that used it, to the new name (rename) or to the bare cell (clear). So
+    # when rows were added or removed, wipe the sheet and lay it out afresh;
+    # the parts, assembly and CAM job MUST then all be rebuilt, which
+    # regenerates every expression from this script.
+    want, row = {}, 2
+    for alias, _, _ in PARAMS:
+        if alias != "#":
+            want[alias] = "B%d" % row
+        row += 1
+    have = {sh.getAlias(c): c for c in sh.getUsedCells() if c.startswith("B") and sh.getAlias(c)}
+    if have and have != want:
+        sh.clearAll()
+        App.Console.PrintWarning("Design sheet layout changed: rebuild every part, the assembly and the CAM job\n")
     sh.set("A1", "Parameter")
     sh.set("B1", "Value")
     sh.set("C1", "Notes")
@@ -493,13 +616,22 @@ def start(path=FILE):
     row = 2
     for alias, value, note in PARAMS:
         if alias == "#":
+            if sh.getAlias("B%d" % row):
+                sh.setAlias("B%d" % row, "")
             sh.set("A%d" % row, "'" + value)
+            sh.set("B%d" % row, "")
+            sh.set("C%d" % row, "")
             sh.setStyle("A%d" % row, "bold")
             row += 1
             continue
         sh.set("A%d" % row, alias)
         sh.set("B%d" % row, value if value.startswith("=") else "=" + value)
         if sh.getAlias("B%d" % row) != alias:
+            old = sh.getCellFromAlias(alias)       # a row added above moves the alias down
+            if old:
+                sh.setAlias(old, "")
+            if sh.getAlias("B%d" % row):
+                sh.setAlias("B%d" % row, "")
             sh.setAlias("B%d" % row, alias)
         sh.set("C%d" % row, note)
         row += 1
@@ -522,13 +654,16 @@ def build_part(doc, name):
     pad.Profile = sk
     pad.setExpression("Length", T)
     b.Tip = pad
-    if name == "DialPlateWave":
-        rs = xy_sketch(b, "sk_WaveRecess", T)
-        for i, s in enumerate(("", "-")):
-            circle(rs, "r%d" % i, "%sDesign.dial_x" % s, P("v_cl"), P("ws_d"))
-        pk = b.newObject("PartDesign::Pocket", "WaveRecess")
+    for sk_name, feat, circles_, depth in pockets(name):
+        rs = xy_sketch(b, sk_name, T)
+        for i, (x, y, d) in enumerate(circles_):
+            circle(rs, "r%d" % i, x, y, d)
+        pk = b.newObject("PartDesign::Pocket", feat)
         pk.Profile = rs
-        pk.setExpression("Length", P("ws_pk"))
+        if depth is None:
+            pk.Type = "ThroughAll"
+        else:
+            pk.setExpression("Length", depth)
         b.Tip = pk
     doc.recompute()
     if App.GuiUp:
@@ -546,7 +681,7 @@ ROT_CYCLIC = App.Rotation(App.Matrix(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0
 ROT_UP = App.Rotation(V(1, 0, 0), 90)                                                   # y->z, z->-y
 
 # link name, body, parent container, rotation, {placement axis: expression}
-LINKS = [
+LINKS_DIN = [
     ("L_Base", "Base", "Stand", App.Rotation(), {}),
     ("L_SideL", "Side", "Stand", ROT_CYCLIC, {"x": "-" + HW}),
     ("L_SideR", "Side", "Stand", ROT_CYCLIC, {"x": HW + " - " + T}),
@@ -561,8 +696,15 @@ LINKS = [
     ("L_DialWave", "DialPlateWave", "Stack", ROT_UP, {"y": "2 * Design.thk"}),
 ]
 
+LINKS_DSI = [l for l in LINKS_DIN if l[1] not in ("Deck", "Cheek")]
+
+
+def links():
+    return LINKS_DSI if VARIANT == "dsi" else LINKS_DIN
+
 
 def build_assembly(doc):
+    LINKS = links()
     for n in [l[0] for l in LINKS] + ["Stack", "Stand"]:
         if doc.getObject(n):
             doc.removeObject(n)
@@ -586,8 +728,53 @@ def build_assembly(doc):
     return "Stack rotation %s, base %s" % (stack.Placement.Rotation.toEuler(), stack.Placement.Base)
 
 
+# Rough positions read off Waveshare's drawing, from the glass centre seen from
+# the front (u right, v up): the connector board and the Pi 5's four studs.
+DSP_FPC = (-44.0, -17.0, -24.0, 21.0)          # u0, u1, v0, v1 with ~2 mm margin
+DSP_PI_STUDS = (-34.8, 23.2, -25.3, 23.7)      # 58 x 49 pattern
+PI_ENVELOPE = (85.0, 56.0, 3.5, 30.0)          # board L x W, hole inset, height incl. a HAT
+PI_PILLAR = 25.0                               # the M2.5 x 25 pillars Waveshare supplies
+
+
+def display_shapes(doc):
+    """The panel and a Pi 5 envelope, in the Stack frame (X = u, Y = w into
+    the stand, Z = v). The studs sit on the floors of their seats."""
+    g = lambda a: ev(doc, P(a))
+    y_bp = g("seat_pk") - g("dsp_stud")            # metal back plate
+    v0 = g("v_dsp")
+    panel = [Part.makeBox(g("dsp_w"), g("dsp_t"), g("dsp_h"),
+                          V(-g("dsp_w") / 2, y_bp - g("dsp_t"), v0 - g("dsp_h") / 2))]
+    for x, y in _stud_xy():
+        panel.append(Part.makeCylinder(2.5, g("dsp_stud"), V(ev(doc, x), y_bp, ev(doc, y)), V(0, 1, 0)))
+    u0, u1, w0, w1 = DSP_FPC
+    panel.append(Part.makeBox(u1 - u0, g("dsp_stud"), w1 - w0, V(u0, y_bp, v0 + w0)))
+    pu0, _, pv0, pv1 = DSP_PI_STUDS
+    L, W, inset, h = PI_ENVELOPE
+    y_pi = y_bp + g("dsp_stud") + PI_PILLAR
+    pi = Part.makeBox(L, h, W, V(pu0 - inset, y_pi - 3.0, v0 + (pv0 + pv1) / 2 - W / 2))
+    return Part.makeCompound(panel), pi
+
+
 def add_refs(doc):
-    """Fit-check references from the double-DIN enclosure exports, in the Stack frame."""
+    """Fit-check references, in the Stack frame: the double-DIN enclosure
+    exports, or the Waveshare panel and the Pi on its back."""
+    if VARIANT == "dsi":
+        out = []
+        for name in ("Ref_Display", "Ref_Pi"):
+            if doc.getObject(name):
+                doc.removeObject(name)
+        for name, shp, col in zip(("Ref_Display", "Ref_Pi"), display_shapes(doc),
+                                  ((0.10, 0.10, 0.11), (0.13, 0.45, 0.25))):
+            o = doc.addObject("Part::Feature", name)
+            o.Shape = shp
+            doc.getObject("Stack").addObject(o)
+            if App.GuiUp:
+                o.ViewObject.ShapeColor = col
+            bb = shp.BoundBox
+            out.append("%s X %.1f..%.1f Y %.1f..%.1f Z %.1f..%.1f" % (
+                name, bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax))
+        doc.recompute()
+        return "\n".join(out)
     out = []
     for name, f, col in (("Ref_Bezel", "Godwit_DD_Bezel.step", (0.16, 0.17, 0.19)),
                          ("Ref_Chassis", "Godwit_DD_Chassis.step", (0.55, 0.57, 0.60)),
@@ -637,7 +824,9 @@ def check_fit(doc):
     """Assembly checks in WORLD coordinates (the Stack tilt applied):
     overlapping pairs, joints that should touch, chassis clearances."""
     import itertools
-    names = [l[0] for l in LINKS if l[0] != "L_DialWave"] + ["Ref_Bezel", "Ref_Chassis", "Ref_RearPlate"]
+    if VARIANT == "dsi":
+        return _check_fit_dsi(doc)
+    names = [l[0] for l in LINKS_DIN if l[0] != "L_DialWave"] + ["Ref_Bezel", "Ref_Chassis", "Ref_RearPlate"]
     W = {n: world_shape(doc, n) for n in names}
     over = []
     for a, b in itertools.combinations(names, 2):
@@ -655,10 +844,42 @@ def check_fit(doc):
     return dict(overlaps=over, joint_gaps=gaps, chassis_clearance=clr)
 
 
+def _check_fit_dsi(doc):
+    """Overlaps, touching joints, the panel's studs on their seats, and the
+    clearances round the glass (mm; each must be positive)."""
+    import itertools
+    names = [l[0] for l in LINKS_DSI if l[0] != "L_DialWave"] + ["Ref_Display", "Ref_Pi"]
+    W = {n: world_shape(doc, n) for n in names}
+    over = []
+    for a, b in itertools.combinations(names, 2):
+        if W[a].BoundBox.intersect(W[b].BoundBox):
+            v = W[a].common(W[b]).Volume
+            if v > 0.01:
+                over.append((a, b, round(v, 2)))
+    touch = [("L_Fascia", "L_SideL"), ("L_Fascia", "L_Top"), ("L_Top", "L_SideR"), ("L_SideL", "L_Base"),
+             ("L_Rear", "L_SideR"), ("L_Rear", "L_Base"), ("L_DialCrow", "L_Fascia"),
+             ("Ref_Display", "L_Fascia")]
+    gaps = [(a, b, round(W[a].distToShape(W[b])[0], 3)) for a, b in touch]
+    e = lambda x: round(ev(doc, x), 2)
+    clr = dict(
+        glass_above_dial_bolt_washers=e("Design.v_dsp - Design.dsp_h / 2 - (Design.v_cl + Design.bolt_v + 5 mm)"),
+        glass_below_fascia_top=e("Design.stack_h - Design.v_dsp - Design.dsp_h / 2"),
+        glass_inside_fascia_sides=e("Design.stack_w / 2 - Design.dsp_w / 2"),
+        top_stud_below_top_panel=e("Design.stack_h - Design.thk - Design.v_hp - Design.dsp_hp_y / 2"),
+        window_above_climate_opening=e("Design.v_hp - Design.win_h / 2 - Design.v_cl - Design.cl_ap_h / 2"),
+        window_below_top_panel=e("Design.stack_h - Design.thk - Design.v_hp - Design.win_h / 2"),
+        seat_to_side_panel=e("Design.stack_w / 2 - Design.thk - abs(Design.dsp_ox) - Design.dsp_hp_x / 2"
+                             " - Design.seat_d / 2"),
+        pi_through_window_w=e("Design.win_w - %g mm" % PI_ENVELOPE[0]),
+        pi_through_window_h=e("Design.win_h - %g mm" % PI_ENVELOPE[1]),
+    )
+    return dict(overlaps=over, joint_gaps=gaps, clearances=clr)
+
+
 def export_step(doc, path=None):
-    """The assembled stand (no enclosure) as one STEP, world coordinates."""
-    path = path or os.path.join(EXPORTS, "Godwit_CenterStack.step")
-    shapes = [world_shape(doc, l[0]) for l in LINKS if l[0] != "L_DialWave"]
+    """The assembled stand (no enclosure or panel) as one STEP, world coordinates."""
+    path = path or os.path.join(EXPORTS, VARIANTS[VARIANT]["step"])
+    shapes = [world_shape(doc, l[0]) for l in links() if l[0] != "L_DialWave"]
     Part.makeCompound(shapes).exportStep(path)
     back = Part.read(path)
     return path, len(back.Solids), round(back.Volume)

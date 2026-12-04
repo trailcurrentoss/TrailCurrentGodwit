@@ -15,7 +15,6 @@ Item {
     property int level: 0
     property bool muted: false
     property bool shown: false
-    property int phoneVol: Hmi.prefs.phoneVol
 
     // Values settle as the HMI starts; only later changes are the driver's
     property bool armed: false
@@ -37,9 +36,10 @@ Item {
         target: Hmi
         function onVolChanged() { hud.showAudio(); }
         function onMutedChanged() { hud.showAudio(); }
-        function onGvolChanged() { hud.show("Guidance Volume", "navigate", Theme.cool, Hmi.gvol, false); }
+        // Guidance and calls follow the media volume; only show them when set themselves
+        function onGvolChanged() { if (!Hmi.following) hud.show("Guidance Volume", "navigate", Theme.cool, Hmi.gvol, false); }
+        function onPvolChanged() { if (!Hmi.following) hud.show("Phone Volume", "call", Theme.acc, Hmi.pvol, false); }
     }
-    onPhoneVolChanged: show("Phone Volume", "call", Theme.acc, phoneVol, false)
 
     Timer { id: hideTimer; interval: 1600; onTriggered: hud.shown = false }
 

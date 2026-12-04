@@ -52,6 +52,7 @@ keeping its proportions.
 | `src/canbus.*` | The two CAN ports (`CanBus` in QML): what each is connected to, its rates and listen-only, saved to `can.conf` and applied by `godwit-can-apply` as root; their status, and rate detection |
 | `src/trailcurrent.*` | The TrailCurrent bus (`TrailCurrent` in QML): the camper's lights, relays, battery, solar, tanks, level, thermostat, air and door sensors, read and commanded over SocketCAN on the port set to TrailCurrent. See [TrailCurrent bus](#trailcurrent-bus) |
 | `src/dbc.*` | Reads a DBC file and decodes and encodes CAN frames with it, by message and signal name |
+| `src/tributary.h` | The Ambient app's frame for the Tributary development board (`0x6F0`), built by hand because that board's messages are not in TrailCurrent.dbc. See [TrailCurrent bus](#trailcurrent-bus) |
 
 Wi-Fi and Bluetooth use the real services on the head unit only (the eglfs
 display). Elsewhere, Settings shows demo networks and phones so the simulator
@@ -206,9 +207,20 @@ rights for that.
   Changes save as they are made. The icons are the Font Awesome Solid set the
   other TrailCurrent screens use (`qml/FaIcons.js`, kept in step with the
   Headwaters frontend's `fireside-icons.js`), stored by the same key.
+- The Ambient app sets an LED strip to a colour picked on a wheel, or to a
+  rainbow, at a brightness. It drives the Tributary development board, whose
+  command (`0x6F0`: mode, red, green, blue, brightness, with brightness 0 for
+  off) is not in TrailCurrent.dbc, so `src/tributary.h` builds it by hand. A
+  dedicated ambient lighting module with its own messages will replace it,
+  and only that file will change. A frame goes on every change, about 20 a
+  second while a finger drags round the wheel, always ending with the last.
+  Tributary reports nothing back, so the screen shows what was last sent.
+  The setting is kept, but not sent at start-up, so the strip is left as it
+  is until it is changed. The right knob turns round the wheel (brightness
+  while Rainbow is on), press switches Rainbow, and hold sets brightness.
 - The light buttons, the modules found by their status frames, the names
-  given to doors and which doors warn while driving are kept in
-  `trailcurrent.json` beside the other settings (Settings › TrailCurrent).
+  given to doors, which doors warn while driving and the Ambient setting are
+  kept in `trailcurrent.json` beside the other settings (Settings › TrailCurrent).
   A Picket or Switchback input is listed once it has been seen closed: one
   with nothing connected reads open for ever.
 
@@ -225,7 +237,7 @@ GODWIT_TRAILCURRENT_IFACE=vcan0 GODWIT_TRAILCURRENT_DBC=<path to TrailCurrent.db
     build/hmi/godwit-hmi --sim --app lights
 cansend vcan0 01B#FF00800000000000   # Torrent 1: Light 1 full, Light 3 half
 cansend vcan0 020#0000000002000000   # Borealis: carbon monoxide alarm
-candump vcan0                        # what the HMI sends
+candump vcan0                        # what the HMI sends (6F0#... from Ambient)
 ```
 
 | Variable | Default |

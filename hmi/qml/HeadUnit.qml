@@ -12,6 +12,9 @@ Item {
 
     // The screen being opened loads synchronously, so the first frame already
     // has it. The rest load in the background shortly after and stay alive.
+    // While the safety notice covers the screen, the one behind it loads in
+    // the background too: at start-up that is Nav and its map engine, and the
+    // notice should not wait for them.
     property bool preload: false
     Timer { interval: 1500; running: true; onTriggered: screen.preload = true }
 
@@ -36,12 +39,12 @@ Item {
             height: fullBleed ? screen.height : screen.height - 40 - 76 - 36
 
             active: visited || screen.preload
-            asynchronous: !current
+            asynchronous: !current || Hmi.noticeUp
             visible: current && status === Loader.Ready
             source: {
                 var n = modelData.id;
                 return "apps/" + { nav: "Nav", trails: "Trails", media: "Media", radio: "Radio", aircraft: "Aircraft", ships: "Ships", weather: "Weather", climate: "Climate", phone: "Phone",
-                                   energy: "Energy", water: "Water", level: "Level", track: "Track", lights: "Lights",
+                                   energy: "Energy", water: "Water", level: "Level", track: "Track", lights: "Lights", ambient: "Ambient",
                                    cams: "Cams", pictures: "Pictures", videos: "Videos", settings: "Settings" }[n] + "App.qml";
             }
         }

@@ -374,6 +374,73 @@ private slots:
         tick();
         QCOMPARE(said.at(0).at(0).toString(), QStringLiteral("Fan did not respond"));
     }
+
+    // The Tributary dev board's LED command, built by hand (tributary.h)
+    void ambientFrames()
+    {
+        QVERIFY(tc->setAmbient({ { "on", true }, { "b", 78 }, { "h", 30 }, { "s", 1.0 } }));
+        QCOMPARE(sent(), QStringList { "6f0#00ff8000c7" });        // solid orange, 199 of 255
+        QTest::qWait(50);
+        QVERIFY(tc->setAmbient({ { "rainbow", true }, { "b", 50 } }));
+        QCOMPARE(sent(), QStringList { "6f0#0100000080" });        // rainbow sends no colour
+        QTest::qWait(50);
+        QVERIFY(tc->setAmbient({ { "on", false } }));
+        QCOMPARE(sent(), QStringList { "6f0#0000000000" });        // off is all zeros
+        // and keeps what it was for turning on again
+        QCOMPARE(tc->ambient().value("b").toInt(), 50);
+        QCOMPARE(tc->ambient().value("rainbow").toBool(), true);
+        QTest::qWait(50);
+        QVERIFY(tc->setAmbient({ { "on", true }, { "rainbow", false }, { "h", 0 }, { "s", 0.0 } }));
+        QCOMPARE(sent(), QStringList { "6f0#00ffffff80" });        // the wheel's centre is white
+        // Asking for what it already is sends nothing
+        QTest::qWait(50);
+        QVERIFY(tc->setAmbient({ { "s", 0.0 } }));
+        QCOMPARE(sent(), QStringList {});
+    }
+
+    void ambientDragIsThinned()
+    {
+        QVERIFY(tc->setAmbient({ { "on", true }, { "b", 100 }, { "h", 120 }, { "s", 1.0 } }));
+        QCOMPARE(sent(), QStringList { "6f0#0000ff00ff" });         // the first at once
+        tc->setAmbient({ { "h", 180 } });
+        tc->setAmbient({ { "h", 240 } });
+        tc->flushPending();
+        QCOMPARE(sent(), QStringList {});                          // not within 40 ms
+        QTest::qWait(50);
+        tc->flushPending();
+        QCOMPARE(sent(), QStringList { "6f0#000000ffff" });         // then only the last
+        tc->flushPending();
+        QCOMPARE(sent(), QStringList {});
+    }
+
+    void ambientRefusedWhenListenOnly()
+    {
+        tc->m_live = true;
+        tc->m_listenOnly = true;
+        QSignalSpy said(tc, &TrailCurrent::message);
+        QVERIFY(!tc->setAmbient({ { "on", true } }));
+        QCOMPARE(sent(), QStringList {});
+        QCOMPARE(tc->ambient().value("on").toBool(), false);
+        QCOMPARE(said.at(0).at(0).toString(), QStringLiteral("The TrailCurrent bus is set to listen only"));
+    }
+
+    void ambientIsKept()
+    {
+        QVERIFY(tc->setAmbient({ { "on", true }, { "b", 35 }, { "h", 200 }, { "s", 0.5 }, { "rainbow", true } }));
+        QCOMPARE(sent(), QStringList { "6f0#0100000059" });
+        delete tc;   // saves what is waiting
+        tc = new TrailCurrent(nullptr);
+        tc->m_pollTimer.stop();
+        tc->m_flushTimer.stop();
+        const QVariantMap a = tc->ambient();
+        QCOMPARE(a.value("on").toBool(), true);
+        QCOMPARE(a.value("b").toInt(), 35);
+        QCOMPARE(a.value("h").toDouble(), 200.0);
+        QCOMPARE(a.value("s").toDouble(), 0.5);
+        QCOMPARE(a.value("rainbow").toBool(), true);
+        // Nothing is sent at start: the strip is left as it is until changed
+        QCOMPARE(sent(), QStringList {});
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTrailCurrent)

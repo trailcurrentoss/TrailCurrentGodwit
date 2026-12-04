@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Godwit on the Seeed reComputer RK3576-40: Seeed's board device tree plus
+ * what the head unit uses. Seeed's tree already puts the Mali-G52 on panfrost.
+ */
+
+#include "rk3576-recomputer-rk3576-devkit.dts"
+
+/ {
+	model = "Seeed reComputer RK3576 (Godwit)";
+};
+
+/* 40-pin header pins 3 (SDA) and 5 (SCL): the GNSS receiver at 0x20 */
+&i2c3 {
+	status = "okay";
+};
+
+/* The SoC's CAN FD controllers on the 40-pin header, 3.3 V logic: they need
+ * an external transceiver. CAN0 on pins 13 (TX) and 11 (RX). */
+&can0 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&can0m2_pins>;
+};
+
+/* CAN1 on pins 40 (TX) and 38 (RX) */
+&can1 {
+	status = "okay";
+	pinctrl-names = "default";
+	pinctrl-0 = <&can1m3_pins>;
+};

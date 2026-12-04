@@ -55,6 +55,27 @@ function comet5(k, T, rev) {
 }
 function allC(c, a) { return function () { return { c: c, a: a }; }; }
 
+// Ambient lighting: hue (degrees, red at 0, clockwise on the wheel) and
+// saturation (0 white - 1 full colour) at full value, as hmi/src/tributary.h
+// sends them
+function hsv(h, s) {
+    var hh = ((h % 360) + 360) % 360 / 60, c = clamp(s, 0, 1), x = c * (1 - Math.abs(hh % 2 - 1)), m = 1 - c;
+    var rgb = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(hh) % 6];
+    return "#" + rgb.map(function (v) {
+        var t = Math.round((v + m) * 255).toString(16);
+        return t.length < 2 ? "0" + t : t;
+    }).join("");
+}
+var HUES = [[12, "Red"], [38, "Orange"], [50, "Amber"], [68, "Yellow"], [95, "Lime"], [150, "Green"], [175, "Teal"],
+            [200, "Cyan"], [222, "Sky Blue"], [252, "Blue"], [272, "Indigo"], [292, "Violet"], [318, "Purple"],
+            [338, "Magenta"], [352, "Pink"], [360, "Red"]];
+function colourName(h, s) {
+    if (s < 0.12) return "White";
+    var hh = ((h % 360) + 360) % 360, n = "Red";
+    for (var i = 0; i < HUES.length; i++) if (hh < HUES[i][0]) { n = HUES[i][1]; break; }
+    return s < 0.45 ? "Soft " + n : n;
+}
+
 // cool -> neutral -> warm across the ring
 function gradT(t) { return t < 0.5 ? mix(COOL, NEU, t * 2) : mix(NEU, WARM, (t - 0.5) * 2); }
 // radio signal strength: red -> amber -> lime

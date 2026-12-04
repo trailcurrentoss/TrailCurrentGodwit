@@ -126,8 +126,17 @@ AppPage {
             spacing: 8
             Text { width: parent.width; text: page.cur ? page.cur.n : ""; color: Theme.tx; font.pixelSize: 28; font.weight: Font.Bold; font.letterSpacing: -0.4; elide: Text.ElideRight }
             Num { text: page.cur ? page.shown(page.cur) : ""; font.pixelSize: page.curOk ? 72 : 44; font.letterSpacing: -2 }
-            Item { width: 1; height: 2 }
+            // Brightness: drag or tap the bar; far left turns it off
+            LevelSlider {
+                visible: page.curDims && page.curOk
+                width: parent.width
+                frac: page.cur && page.cur.on ? page.cur.b / 100 : 0
+                onMoved: (f) => { var r = Hmi.rows("lights")[page.sel]; if (r && r.setPct) r.setPct(f * 100); }
+            }
+            // An output that only switches has no level to set
+            Item { visible: !(page.curDims && page.curOk); width: 1; height: 2 }
             Rectangle {
+                visible: !(page.curDims && page.curOk)
                 width: parent.width; height: 10; radius: 5
                 color: Theme.track
                 Rectangle {
@@ -156,7 +165,7 @@ AppPage {
                 text: !page.curOk ? "Its module is not reporting."
                     : !page.curDims ? "Press the right knob, or tap the tile, to switch it."
                     : Hmi.edit ? "Turn the right knob to set brightness. Press to finish."
-                    : "Hold the right knob, or use - / +, to set brightness."
+                    : "Drag the bar, use - / +, or hold the right knob to set brightness."
                 color: Theme.tx2
                 font.pixelSize: 15
             }

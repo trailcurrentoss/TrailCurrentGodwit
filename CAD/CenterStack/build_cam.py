@@ -1,13 +1,19 @@
-"""CAM for the Godwit centre-stack stand: one 2 x 4 ft sheet, one 1/4 in O-flute.
+"""CAM for the Godwit centre-stack stand: one 2 x 4 ft sheet, one cutter.
 
-Builds a FreeCAD CAM job in GodwitCenterStack.FCStd and writes its G-code for
-a LowRider V4 (GRBL) with a Makita RT0701C router as the spindle.
+The double-DIN stand (din) is cut with a 1/4 in O-flute. The panel stand
+(dsi) is cut with a 1/8 in O-flute (Makera tool 1), the only way one bit can
+also cut the panel's M2.5 screw holes. See TOOLS.
+
+Builds a FreeCAD CAM job in the variant's document (GodwitCenterStack.FCStd or
+GodwitCenterStackDSI.FCStd, see build_center_stack.use) and writes its G-code
+for a LowRider V4 (GRBL) with a Makita RT0701C router as the spindle.
 
     import sys; sys.path.insert(0, "<repo>/CAD/CenterStack")
-    import build_cam as bc
+    import build_center_stack as cs, build_cam as bc
+    cs.use("din")           # or "dsi"
     bc.build_sheet()        # CAM sheet (feeds, depths, nest), job, clones, operations
     bc.check_all()          # path extents, depth, outline offset, dogbone corners
-    bc.post()               # writes cam/<name>__MAKITA-dial2.nc
+    bc.post()               # writes cam/<name>__MAKITA-dial<n>.nc
 
 Everything is an expression:
 - Part shapes: every model is a clone of the real Body.
@@ -16,9 +22,10 @@ Everything is an expression:
 - Depths, feeds and speeds: also in the CAM sheet.
 
 Operations, in cutting order:
-1. Waveshare knob recesses (2 mm pocket), while the plate is still held by
-   the sheet.
-2. Holes, slots and openings, with dogbones.
+1. Pockets, while the parts are still held by the sheet: the Waveshare knob
+   recesses (2 mm) and, on the dsi fascia, the panel's stud seats (1 mm).
+2. Holes, slots and openings, with dogbones (on the dsi fascia this includes
+   the four 3.4 mm screw holes through the stud seats).
 3. Outlines, with dogbones.
 
 There are no holding tabs. Tape or screw the sheet down.
@@ -33,8 +40,6 @@ import build_center_stack as cs
 
 V = App.Vector
 OUT_DIR = os.path.join(cs.HERE, "cam")
-JOB_LABEL = "CenterStack sheet [2x4 ProWood]"
-NC_NAME = "CenterStack_sheet1__1of1_T1-1-4in-O-flute__MAKITA-dial2.nc"
 
 # Makita RT0701C dial speeds, tachometer-measured (forum.v1e.com/t/makita-rt0701c-rpms/40651).
 MAKITA_DIAL = {1: 9600, 2: 12000, 3: 16500, 4: 21500, 5: 26500, 6: 29500}
@@ -62,7 +67,7 @@ COL_A = "CAM.edge_m"
 COL_B = "CAM.edge_m + Design.stack_w + CAM.gap"
 
 # instance, body, nest x, nest y. Two columns along the sheet's long (Y) side.
-NEST = [
+NEST_DIN = [
     ("Fascia", "Fascia", COL_A, "CAM.edge_m"),
     ("Base", "Base", COL_A, "CAM.n_Fascia_y + %s + CAM.gap" % _len("Fascia", "y")),
     ("Top", "Top", COL_A, "CAM.n_Base_y + %s + CAM.gap" % _len("Base", "y")),
@@ -77,31 +82,108 @@ NEST = [
     ("CheekB", "Cheek", "CAM.n_CheekA_x + %s + CAM.gap" % _len("Cheek", "x"), "CAM.n_CheekA_y"),
 ]
 
-CAM_PARAMS = [
-    ("#", "Stock: ProWood 1/4 in x 2 ft x 4 ft sande panel (thickness is Design.thk)", ""),
-    ("sheet_x", "603 mm", "sheet width along machine X (23.75 in actual; the listing allows 1/4 in under 24)"),
-    ("sheet_y", "1213 mm", "sheet length along machine Y (47.75 in actual)"),
-    ("edge_m", "10 mm", "parts start this far in from the sheet corner at X0 Y0"),
-    ("gap", "12 mm", "space between parts (cutter + a web)"),
-    ("#", "Tool: 1/4 in single-flute O-flute, Makita RT0701C", ""),
-    ("tool_d", "=Design.tool_d", "cutter diameter"),
-    ("tool_r", "=tool_d / 2", "cutter radius"),
-    ("flutes", "1", "flutes"),
-    ("dial", "2", "Makita dial setting"),
-    ("rpm", "12000", "dial 2 = 12,000 rpm (tachometer-measured RT0701C)"),
-    ("feed_xy", "3000 mm/min", "cutting feed"),
-    ("feed_z", "600 mm/min", "plunge feed"),
-    ("chipload", "=feed_xy * 60 s / (rpm * flutes)", "chip load per tooth (0.25 mm = 0.010 in; O-flute in plywood ~0.18-0.30 mm)"),
-    ("#", "Depths (Z0 = top of the sheet at its highest point)", ""),
-    ("cut_over", "0.5 mm", "cut this far below the sheet"),
-    ("surf_var", "0.5 mm", "how far the lowest spot of the sheet sits below Z0. MEASURE ON YOUR BED"),
-    ("cut_depth", "=Design.thk + cut_over + surf_var", "through-cut depth"),
-    ("passes", "3", "passes for a through cut"),
-    ("step_down", "=cut_depth / passes", "depth per pass"),
-    ("safe_z", "5 mm", "safe height"),
-    ("clear_z", "10 mm", "clearance height"),
-    ("#", "Nest (part corner positions on the sheet; they follow the Design sheet)", ""),
+NEST_DSI = [
+    ("Fascia", "Fascia", COL_A, "CAM.edge_m"),
+    ("Base", "Base", COL_A, "CAM.n_Fascia_y + %s + CAM.gap" % _len("Fascia", "y")),
+    ("Top", "Top", COL_A, "CAM.n_Base_y + %s + CAM.gap" % _len("Base", "y")),
+    ("SideA", "Side", COL_B, "CAM.edge_m"),
+    ("SideB", "Side", COL_B, "CAM.n_SideA_y + %s + CAM.gap" % _len("Side", "y")),
+    ("Rear", "Rear", COL_B, "CAM.n_SideB_y + %s + CAM.gap" % _len("Side", "y")),
+    ("DialCrow", "DialPlateCrow", COL_B, "CAM.n_Rear_y + %s + CAM.gap" % _len("Rear", "y")),
+    ("DialWave", "DialPlateWave", COL_B, "CAM.n_DialCrow_y + %s + CAM.gap" % _len("DialPlateCrow", "y")),
 ]
+
+CHECKS_DIN = [
+    ("chk_len_a", "=CAM.n_DeckB_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("Deck", "y"), "column A fits the sheet length"),
+    ("chk_len_b", "=CAM.n_CheekA_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("Cheek", "y"), "column B fits the sheet length"),
+    ("chk_w_side", "=%s + %s + CAM.tool_r <= CAM.sheet_x" % (COL_B, _len("Side", "x")), "sides fit the sheet width"),
+    ("chk_w_cheek", "=CAM.n_CheekB_x + %s + CAM.tool_r <= CAM.sheet_x" % _len("Cheek", "x"), "cheeks fit the sheet width"),
+    ("chk_slot", "=Design.ws > Design.tool_d + 0.3 mm", "T-joint slots are wider than the cutter"),
+]
+
+CHECKS_DSI = [
+    ("chk_len_a", "=CAM.n_Top_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("Top", "y"), "column A fits the sheet length"),
+    ("chk_len_b", "=CAM.n_DialWave_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("DialPlateWave", "y"),
+     "column B fits the sheet length"),
+    ("chk_w_side", "=%s + %s + CAM.tool_r <= CAM.sheet_x" % (COL_B, _len("Side", "x")), "sides fit the sheet width"),
+    ("chk_seat", "=Design.seat_d > Design.tool_d + 1 mm", "the stud seats leave the pocket a path to cut"),
+    ("chk_hole", "=Design.hole_d > Design.tool_d + 0.1 mm", "the M2.5 holes are bigger than the cutter, so the hole pass cuts them"),
+]
+
+# Per variant: job label, output file names, the header's description.
+CAM_VARIANTS = {
+    "din": dict(label="CenterStack sheet [2x4 ProWood]",
+                nc="CenterStack_sheet1__1of1_T1-1-4in-O-flute__MAKITA-dial2.nc",
+                dxf="CenterStack_sheet1_nest.dxf", svg="nest.svg",
+                what="Godwit centre-stack stand (double-DIN)",
+                pockets="Waveshare knob recesses",
+                nest=NEST_DIN, checks=CHECKS_DIN),
+    "dsi": dict(label="CenterStack DSI sheet [2x4 ProWood]",
+                nc="CenterStackDSI_sheet1__1of1_T1-Makera-1-8in-O-flute-12mm__MAKITA-dial2.nc",
+                file_note="One bit for the whole file, no tool change. 1/8in collet, about 14 mm of bit showing: "
+                          "all 12 mm of flute and no more. Never grip the flutes.",
+                dxf="CenterStackDSI_sheet1_nest.dxf", svg="nest_dsi.svg",
+                what="Godwit centre-stack stand for the Waveshare 10.1in DSI panel",
+                pockets="display stud seats and Waveshare knob recesses",
+                nest=NEST_DSI, checks=CHECKS_DSI),
+}
+
+
+def cv():
+    return CAM_VARIANTS[cs.VARIANT]
+
+# The cutter each variant's job uses. tno is the tool number in the header;
+# for the Makera bit it is its number in the FreeCAD library.
+TOOLS = {
+    "din": dict(tno=1, name="1/4in single-flute O-flute, 1/4in shank",
+                ctrl="T1 1/4in O-flute", bit="1/4in O-flute (1 flute)",
+                heading="Tool: 1/4 in single-flute O-flute, Makita RT0701C",
+                dial=2, feed="3000 mm/min", plunge="600 mm/min", passes=3,
+                chip_note="chip load per tooth (0.25 mm = 0.010 in; O-flute in plywood ~0.18-0.30 mm)"),
+    # The SHORT bit: 12 mm of flute lets it stick out about 14 mm. The 25 mm
+    # wood O-flute (tool 4) would stick out 25+ mm, and bending grows with the
+    # cube of the overhang: roughly 7x the deflection at the same feed.
+    "dsi": dict(tno=1, name="Makera 1/8in single-flute O-flute for Metal 3.175 x 12 mm, 1/8in shank: tool 1 of "
+                            "the FreeCAD library 'Makera Essential Milling Bit Set'",
+                ctrl="T1 Makera 1/8in O-flute", bit="Makera O-flute Metal 3.175x12 (1 flute)",
+                heading="Tool: Makera 1/8 in single-flute O-flute for Metal 3.175 x 12 mm (tool 1 of the FreeCAD "
+                        "library 'Makera Essential Milling Bit Set'), Makita RT0701C with a 1/8 in collet",
+                dial=2, feed="1200 mm/min", plunge="300 mm/min", passes=4,
+                chip_note="chip load per tooth (0.10 mm = 0.004 in; 1/8 in single O-flute in plywood ~0.08-0.13 mm)"),
+}
+
+
+def tool():
+    return TOOLS[cs.VARIANT]
+
+
+def cam_params():
+    t = tool()
+    return [
+        ("#", "Stock: ProWood 1/4 in x 2 ft x 4 ft sande panel (thickness is Design.thk)", ""),
+        ("sheet_x", "603 mm", "sheet width along machine X (23.75 in actual; the listing allows 1/4 in under 24)"),
+        ("sheet_y", "1213 mm", "sheet length along machine Y (47.75 in actual)"),
+        ("edge_m", "10 mm", "parts start this far in from the sheet corner at X0 Y0"),
+        ("gap", "12 mm", "space between parts (cutter + a web)"),
+        ("#", t["heading"], ""),
+        ("tool_d", "=Design.tool_d", "cutter diameter"),
+        ("tool_r", "=tool_d / 2", "cutter radius"),
+        ("flutes", "1", "flutes"),
+        ("dial", str(t["dial"]), "Makita dial setting"),
+        ("rpm", str(MAKITA_DIAL[t["dial"]]), "dial %d = %s rpm (tachometer-measured RT0701C)" % (
+            t["dial"], format(MAKITA_DIAL[t["dial"]], ","))),
+        ("feed_xy", t["feed"], "cutting feed"),
+        ("feed_z", t["plunge"], "plunge feed"),
+        ("chipload", "=feed_xy * 60 s / (rpm * flutes)", t["chip_note"]),
+        ("#", "Depths (Z0 = top of the sheet at its highest point)", ""),
+        ("cut_over", "0.5 mm", "cut this far below the sheet"),
+        ("surf_var", "0.5 mm", "how far the lowest spot of the sheet sits below Z0. MEASURE ON YOUR BED"),
+        ("cut_depth", "=Design.thk + cut_over + surf_var", "through-cut depth"),
+        ("passes", str(t["passes"]), "passes for a through cut"),
+        ("step_down", "=cut_depth / passes", "depth per pass"),
+        ("safe_z", "5 mm", "safe height"),
+        ("clear_z", "10 mm", "clearance height"),
+    ]
 
 
 def doc():
@@ -119,18 +201,12 @@ def build_sheet():
     sh.set("A1", "Parameter")
     sh.set("B1", "Value")
     sh.set("C1", "Notes")
-    rows = list(CAM_PARAMS)
-    for inst, body, x, y in NEST:
+    rows = cam_params()
+    rows.append(("#", "Nest (part corner positions on the sheet; they follow the Design sheet)", ""))
+    for inst, body, x, y in cv()["nest"]:
         rows.append(("n_%s_x" % inst, "=" + x, "%s (%s) left edge" % (inst, body)))
         rows.append(("n_%s_y" % inst, "=" + y, "%s (%s) front edge" % (inst, body)))
-    rows += [
-        ("#", "Checks (each must read 1)", ""),
-        ("chk_len_a", "=CAM.n_DeckB_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("Deck", "y"), "column A fits the sheet length"),
-        ("chk_len_b", "=CAM.n_CheekA_y + %s + CAM.tool_r <= CAM.sheet_y" % _len("Cheek", "y"), "column B fits the sheet length"),
-        ("chk_w_side", "=%s + %s + CAM.tool_r <= CAM.sheet_x" % (COL_B, _len("Side", "x")), "sides fit the sheet width"),
-        ("chk_w_cheek", "=CAM.n_CheekB_x + %s + CAM.tool_r <= CAM.sheet_x" % _len("Cheek", "x"), "cheeks fit the sheet width"),
-        ("chk_slot", "=Design.ws > Design.tool_d + 0.3 mm", "T-joint slots are wider than the cutter"),
-    ]
+    rows += [("#", "Checks (each must read 1)", "")] + cv()["checks"]
     r = 2
     for alias, value, note in rows:
         if alias == "#":
@@ -189,11 +265,34 @@ def bottom_face(clone):
     return "Face%d" % (i + 1)
 
 
-def recess_faces(clone):
-    """Floors of the Waveshare knob recesses."""
-    z = -_q(doc().getObject("Design").get("ws_pk"))
+# Blind pockets: (op name, label, Design depth alias, clear the whole outline).
+# A PocketShape op cuts every face to its one FinalDepth, so each depth gets
+# its own op. The stud seat floors are rings round the screw hole, narrower
+# than the 1/8 in cutter, so that op clears the whole disc; the hole pass
+# then cuts through its middle.
+POCKET_OPS = [
+    ("OP_seats", "1. Display stud seats", "seat_pk", True),
+    ("OP_recess", "1. Waveshare knob recesses", "ws_pk", False),
+]
+
+
+def pocket_depths():
+    """{Design alias: depth} of the blind pockets in this variant's sheet."""
+    sh = doc().getObject("Design")
+    out = {}
+    for _, _, alias, _ in POCKET_OPS:
+        try:
+            out[alias] = _q(sh.get(alias))
+        except Exception:
+            pass                       # not in this variant's Design sheet
+    return out
+
+
+def recess_faces(clone, alias=None):
+    """Floors of the blind pockets (all of them, or those at one depth alias)."""
+    zs = [-d for a, d in pocket_depths().items() if alias in (None, a)]
     return tuple("Face%d" % (i + 1) for i, f in enumerate(clone.Shape.Faces)
-                 if abs(f.BoundBox.ZMin - z) < 1e-4 and abs(f.BoundBox.ZMax - z) < 1e-4)
+                 if any(abs(f.BoundBox.ZMin - z) < 1e-4 and abs(f.BoundBox.ZMax - z) < 1e-4 for z in zs))
 
 
 def _profile(job, name, label, perimeter, holes):
@@ -219,19 +318,32 @@ def _profile(job, name, label, perimeter, holes):
     return op
 
 
-def _recess(job, clone):
+def _pockets(job, clones):
+    """One pocket op per depth that has faces in this variant."""
+    ops = []
+    for name, label, alias, outline in POCKET_OPS:
+        if alias not in pocket_depths():
+            continue
+        base = [(c, recess_faces(c, alias)) for c in clones if recess_faces(c, alias)]
+        if base:
+            ops.append(_recess(job, base, name, label, alias, outline))
+    return ops
+
+
+def _recess(job, base, name, label, alias, outline=False):
     from Path.Op import PocketShape as PPocket
     import Path.Op.Gui.PocketShape as PocketGui
-    op = PPocket.Create("OP_recess", parentJob=job)
+    op = PPocket.Create(name, parentJob=job)
     _op_view(op, PocketGui)
-    op.Label = "1. Waveshare knob recesses"
-    op.Base = [(clone, recess_faces(clone))]
+    op.Label = label
+    op.Base = base
     op.setExpression("StartDepth", "0 mm")
-    op.setExpression("FinalDepth", "-Design.ws_pk")
-    op.setExpression("StepDown", "Design.ws_pk")
+    op.setExpression("FinalDepth", "-Design." + alias)
+    op.setExpression("StepDown", "min(Design.%s; CAM.step_down)" % alias)    # never deeper than a profile pass
     op.setExpression("SafeHeight", "CAM.safe_z")
     op.setExpression("ClearanceHeight", "CAM.clear_z")
     op.StepOver = 45
+    op.UseOutline = outline          # ignore the floor's inner wires (holes cut later)
     for prop in ("ClearingPattern", "OffsetPattern"):     # renamed between FreeCAD versions
         if prop in op.PropertiesList and "Offset" in op.getEnumerationsOfProperty(prop):
             setattr(op, prop, "Offset")
@@ -277,8 +389,9 @@ def remove_job():
         walk(o)
     for n in list(names):
         o = d.getObject(n)
-        if o is not None and o.TypeId == "PartDesign::Body" and n in cs.PARTS:
-            names.discard(n)                       # never the design bodies
+        if o is not None and (o.TypeId.startswith(("PartDesign::", "Sketcher::"))
+                              or o.Name in cs.PARTS):
+            names.discard(n)                       # never the design bodies or their features
     for n in sorted(names, key=lambda n: -len(d.getObject(n).InList) if d.getObject(n) else 0):
         if d.getObject(n) is not None:
             if d.getObject(n).TypeId == "PartDesign::Body":
@@ -303,13 +416,14 @@ def _build_job():
     import Path.Main.Stock as PathStock
     d = doc()
     remove_job()
-    first = NEST[0]
+    nest = cv()["nest"]
+    first = nest[0]
     job = PathJobGui.Create([d.getObject(first[1])], None, openTaskPanel=False)   # NOT the App-layer Create
-    job.Label = JOB_LABEL
+    job.Label = cv()["label"]
     clones = list(job.Model.Group)
-    for inst, body, _, _ in NEST[1:]:
+    for inst, body, _, _ in nest[1:]:
         clones.append(_model_clone(job, d.getObject(body)))
-    for c, (inst, body, _, _) in zip(clones, NEST):
+    for c, (inst, body, _, _) in zip(clones, nest):
         c.Label = "Model-%s" % inst
         _place(c, inst, body)
     d.recompute(clones)
@@ -326,8 +440,9 @@ def _build_job():
     d.removeObject(old.Name)
 
     tc = job.Tools.Group[0]           # retune the job's own controller; never share a ToolBit
-    tc.Label = "T1 1/4in O-flute"
-    tc.Tool.Label = "1/4in O-flute (1 flute)"
+    tc.Label = tool()["ctrl"]
+    tc.ToolNumber = tool()["tno"]
+    tc.Tool.Label = tool()["bit"]
     tc.Tool.setExpression("Diameter", "CAM.tool_d")
     if hasattr(tc.Tool, "Flutes"):
         tc.Tool.setExpression("Flutes", "CAM.flutes")
@@ -337,16 +452,15 @@ def _build_job():
 
     job.PostProcessor = "grbl"
     job.PostProcessorArgs = "--precision=3 --no-line-numbers"
-    job.PostProcessorOutputFile = "%D/cam/" + NC_NAME
+    job.PostProcessorOutputFile = "%D/cam/" + cv()["nc"]
 
-    wave = [c for c in clones if c.Label == "Model-DialWave"][0]
-    recess = _recess(job, wave)
+    pockets = _pockets(job, clones)
     holes = _profile(job, "OP_holes", "2. CUT holes, slots and openings", False, True)
     outline = _profile(job, "OP_outline", "3. CUT outlines", True, False)
     d.recompute()
     db_h = _dogbone(holes, "Dogbone_holes")
     db_o = _dogbone(outline, "Dogbone_outline")
-    job.Operations.Group = [recess, db_h, db_o]      # a dressup reorders the group: put it back
+    job.Operations.Group = pockets + [db_h, db_o]    # a dressup reorders the group: put it back
     d.recompute()
     return job
 
@@ -545,12 +659,59 @@ def check_all():
     out.append("outline offset error %.3f mm" % err)
     for name, which in (("Dogbone_holes", "holes"), ("Dogbone_outline", "outline")):
         out.append("%s: corners %d, not cleared %d, worst %.3f" % ((name,) + check_corners(name, which)))
-    for o in [d.getObject(n) for n in ("OP_recess", "OP_holes", "OP_outline")]:
+    out += check_pockets()
+    for o in [d.getObject(n) for n in [p[0] for p in POCKET_OPS] + ["OP_holes", "OP_outline"]]:
+        if o is None:
+            continue
         for b, subs in o.Base:
             for s in subs:
                 if s.startswith("?"):
                     out.append("STALE face reference %s in %s" % (s, o.Name))
     return out
+
+
+def check_pockets(tol=0.02):
+    """Every pocket is cut at its own depth, its whole floor is cleared (points
+    on rings out to the rim lie within one radius of the final pass), and the
+    cutter never runs past the rim."""
+    import math
+    d = doc()
+    job = find_job()
+    tr = _q(d.getObject("CAM").get("tool_r"))
+    out = []
+    for name, _, alias, _ in POCKET_OPS:
+        op = d.getObject(name)
+        if op is None:
+            continue
+        depth = pocket_depths()[alias]
+        zs = [c.Parameters["Z"] for c in op.Path.Commands if "Z" in c.Parameters]
+        segs = _segments(op, -depth + 1e-6)
+        circles = [(cc, r, c.Shape.getElement(f)) for c in job.Model.Group for f in recess_faces(c, alias)
+                   for cc, r in _face_circles(c, f)]
+        uncleared, overcut = [], []
+        for cc, r, face in circles:
+            near = [s for s in segs if _dist(cc, *s) < r + tr]
+            # 0.5 mm rings out to the rim; only points on the floor itself
+            # (the Waveshare floors have a cable hole through their middle)
+            pts = [V(cc.x + rr * math.cos(a), cc.y + rr * math.sin(a), face.BoundBox.ZMin)
+                   for rr in [k * 0.5 for k in range(int(r / 0.5))] + [r - 0.05]
+                   for a in [k * math.pi / 36 for k in range(72)]]
+            pts = [p for p in pts if face.isInside(p, 1e-6, True)]
+            worst = max([min([_dist(p, a, b) for a, b in near] or [1e9]) - tr for p in pts] or [0])
+            if worst > tol:
+                uncleared.append((round(cc.x, 1), round(cc.y, 1), round(worst, 3)))
+            far = max([max(math.hypot(q.x - cc.x, q.y - cc.y) for q in s) for s in near] or [0])
+            if far > r - tr + tol:
+                overcut.append((round(cc.x, 1), round(cc.y, 1), round(far - (r - tr), 3)))
+        out.append("%s: %d pockets, min Z %.3f (want %.3f), floor not cleared %s, past the rim %s" % (
+            name, len(circles), min(zs), -depth, uncleared, overcut))
+    return out
+
+
+def _face_circles(clone, face):
+    f = clone.Shape.getElement(face)
+    return [(e.Curve.Center, e.Curve.Radius) for e in f.OuterWire.Edges
+            if e.Curve.TypeId == "Part::GeomCircle"]
 
 
 def post():
@@ -575,22 +736,26 @@ def post():
     rpm = MAKITA_DIAL[dial]
     if abs(rpm - _q(cam.get("rpm"))) > 1:
         raise RuntimeError("CAM.rpm %s is not Makita dial %d's %d rpm" % (cam.get("rpm"), dial, rpm))
-    gcode = re.sub(r"\(\s*M6 T\d+\s*\)", "(Tool T1 is installed before this file starts; no M6)", gcode)
+    tno = tool()["tno"]
+    if not re.search(r"\(\s*M6 T%d\s*\)" % tno, gcode) or re.search(r"\bT(?!%d\b)\d+" % tno, gcode):
+        raise RuntimeError("the job's tool number is not T%d" % tno)
+    gcode = re.sub(r"\(\s*M6 T\d+\s*\)", "(Tool T%d is installed before this file starts; no M6)" % tno, gcode)
     feed_time = _feed_minutes(gcode)
     head = [
-        "(%s)" % NC_NAME,
-        "(Godwit centre-stack stand: all 12 parts from one ProWood 1/4in x 2ft x 4ft sande panel.)",
-        "(Tool: T1 1/4in single-flute O-flute, 1/4in shank. Chip load %.2f mm.)" % _q(cam.get("chipload")),
+        "(%s)" % cv()["nc"],
+        "(%s: all %d parts from one ProWood 1/4in x 2ft x 4ft sande panel.)" % (cv()["what"], len(cv()["nest"])),
+        "(Tool: T%d %s. Chip load %.2f mm.)" % (tno, tool()["name"], _q(cam.get("chipload"))),
         "(Set the Makita dial to %d (%d rpm) and switch the router ON before starting. Switch it OFF when the file ends.)" % (dial, rpm),
         "(Sheet: long side along machine Y, corner at X0 Y0. Z0 = top of the sheet at its highest point.)",
         "(Cuts %.2f mm deep: sheet %.2f + cut_over %.2f + surf_var %.2f. No holding tabs: tape or screw the sheet down.)" % (
             _q(cam.get("cut_depth")), _q(d.getObject("Design").get("thk")), _q(cam.get("cut_over")),
             _q(cam.get("surf_var"))),
-        "(Order: Waveshare knob recesses, then holes/slots/openings, then outlines.)",
+        "(Order: %s, then holes/slots/openings, then outlines.)" % cv()["pockets"],
+    ] + (["(%s)" % cv()["file_note"]] if cv().get("file_note") else []) + [
         "(Approx. feed time: %d min)" % round(feed_time),
     ]
     gcode = "\n".join(head) + "\n" + gcode
-    path = os.path.join(OUT_DIR, NC_NAME)
+    path = os.path.join(OUT_DIR, cv()["nc"])
     with open(path, "w") as fh:
         fh.write(gcode)
     return verify(path)
@@ -603,20 +768,16 @@ def _nest_wires():
 
 
 def _recess_circles():
+    """Every blind pocket on the sheet (knob recesses, stud seats)."""
     job = find_job()
-    wave = [c for c in job.Model.Group if c.Label == "Model-DialWave"][0]
-    out = []
-    for f in recess_faces(wave):
-        for e in wave.Shape.getElement(f).OuterWire.Edges:
-            if e.Curve.TypeId == "Part::GeomCircle":
-                out.append((e.Curve.Center, e.Curve.Radius))
-    return out
+    return [cr for c in job.Model.Group for f in recess_faces(c) for cr in _face_circles(c, f)]
 
 
 def nest_dxf(path=None):
     """R12 DXF of the nest, 1:1 mm, sheet corner at 0,0: layer CUT (through),
-    RECESS (2 mm pocket), SHEET (stock outline). For other CAM software."""
-    path = path or os.path.join(OUT_DIR, "CenterStack_sheet1_nest.dxf")
+    RECESS (blind pockets: knob recesses 2 mm, stud seats 1 mm), SHEET (stock
+    outline). For other CAM software."""
+    path = path or os.path.join(OUT_DIR, cv()["dxf"])
     cam = doc().getObject("CAM")
     ents = []
 
@@ -652,7 +813,7 @@ def nest_dxf(path=None):
 
 def nest_svg(path=None):
     """Picture of the nest for the README."""
-    path = path or os.path.join(OUT_DIR, "nest.svg")
+    path = path or os.path.join(OUT_DIR, cv()["svg"])
     cam = doc().getObject("CAM")
     sx, sy = _q(cam.get("sheet_x")), _q(cam.get("sheet_y"))
     k = 0.6                      # px per mm; the sheet's long side runs left to right

@@ -1,0 +1,10 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-04T05:56:32-0600",
+    "kicad_version": "9.0.7",
+    "schematic_parity": [],
+    "source": "rk3576-can-i2c-breakout.kicad_pcb",
+    "unconnected_items": [],
+    "violations": []
+}

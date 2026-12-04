@@ -1,6 +1,7 @@
 #include "trailcurrent.h"
 #include "canbus.h"
 #include "music.h"
+#include "tributary.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -107,6 +108,11 @@ TrailCurrent::TrailCurrent(CanBus *can, QObject *parent)
     m_relays.fill(-1);
     m_doors.fill(-1);
 
+    m_ambient = { { "on", false }, { "b", 60 }, { "rainbow", false }, { "h", 30 }, { "s", 1.0 } };
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(1000);
+    connect(&m_saveTimer, &QTimer::timeout, this, &TrailCurrent::saveConfig);
+
     m_overrideIface = qEnvironmentVariable("GODWIT_TRAILCURRENT_IFACE");
     m_live = QGuiApplication::platformName() == QLatin1String("eglfs") || !m_overrideIface.isEmpty();
 
@@ -133,6 +139,8 @@ TrailCurrent::TrailCurrent(CanBus *can, QObject *parent)
 
 TrailCurrent::~TrailCurrent()
 {
+    if (m_saveTimer.isActive())
+        saveConfig();
     closeSocket();
 }
 
@@ -354,6 +362,10 @@ void TrailCurrent::loadConfig()
         m_known.insert(m.toString());
     m_buttons = o.value("buttons").toArray().toVariantList();
     m_inputsConf = o.value("inputs").toObject().toVariantMap();
+    const QVariantMap ambient = o.value("ambient").toObject().toVariantMap();
+    for (auto it = ambient.cbegin(); it != ambient.cend(); ++it)
+        if (m_ambient.contains(it.key()))
+            m_ambient.insert(it.key(), it.value());
 }
 
 void TrailCurrent::saveConfig()
@@ -364,6 +376,7 @@ void TrailCurrent::saveConfig()
     o["modules"] = QJsonArray::fromStringList(known);
     o["buttons"] = QJsonArray::fromVariantList(m_buttons);
     o["inputs"] = QJsonObject::fromVariantMap(m_inputsConf);
+    o["ambient"] = QJsonObject::fromVariantMap(m_ambient);
     QDir().mkpath(QFileInfo(configPath()).absolutePath());
     QSaveFile f(configPath());
     if (f.open(QIODevice::WriteOnly)) {
@@ -716,18 +729,26 @@ bool TrailCurrent::refuse(const QString &reason)
 bool TrailCurrent::sendFrame(const QString &message, const QHash<QString, double> &values)
 {
     const Dbc::Message *m = m_dbc.message(message);
-    if (!m || m->extended || m->dlc > CAN_MAX_DLEN || m_fd < 0)
+    if (!m || m->extended || m->dlc > CAN_MAX_DLEN)
+        return false;
+    QByteArray data = Dbc::encode(*m, values);
+    data.resize(m->dlc);
+    return sendRaw(m->id, data, message);
+}
+
+bool TrailCurrent::sendRaw(quint32 id, const QByteArray &data, const QString &what)
+{
+    if (m_fd < 0 || data.size() > CAN_MAX_DLEN)
         return false;
     can_frame f {};
-    f.can_id = m->id;
-    f.len = uint8_t(m->dlc);
-    const QByteArray data = Dbc::encode(*m, values);
+    f.can_id = id;
+    f.len = uint8_t(data.size());
     std::memcpy(f.data, data.constData(), size_t(data.size()));
     if (::write(m_fd, &f, sizeof f) == ssize_t(sizeof f))
         return true;
     // ENOBUFS: the queue is full, as when nothing on the bus acknowledges
     const int err = errno;
-    qCWarning(lcCan) << "TrailCurrent: could not send" << message << strerror(err);
+    qCWarning(lcCan) << "TrailCurrent: could not send" << what << strerror(err);
     if (now() - m_lastTxError > 5000) {
         m_lastTxError = now();
         emit this->message(err == ENOBUFS ? QStringLiteral("Nothing on the TrailCurrent bus is answering")
@@ -856,11 +877,55 @@ bool TrailCurrent::setCamperSetpoint(double celsius)
     return true;
 }
 
+// ------------------------------------------------------- ambient lighting
+
+bool TrailCurrent::setAmbient(const QVariantMap &fields)
+{
+    // Off the head unit with no bus, the screen still follows, as demo data does
+    const QString b = blocked();
+    if (!b.isEmpty() && m_live)
+        return refuse(b);
+    QVariantMap a = m_ambient;
+    if (fields.contains("on"))
+        a["on"] = fields.value("on").toBool();
+    if (fields.contains("b"))
+        a["b"] = std::clamp(fields.value("b").toInt(), 1, 100);
+    if (fields.contains("rainbow"))
+        a["rainbow"] = fields.value("rainbow").toBool();
+    if (fields.contains("h"))
+        a["h"] = std::fmod(std::fmod(fields.value("h").toDouble(), 360.0) + 360.0, 360.0);
+    if (fields.contains("s"))
+        a["s"] = std::clamp(fields.value("s").toDouble(), 0.0, 1.0);
+    if (a == m_ambient)
+        return true;
+    m_ambient = a;
+    emit ambientChanged();
+    m_saveTimer.start();
+    if (b.isEmpty()) {
+        m_ambientDirty = true;
+        if (now() - m_ambientSent >= SendGapMs)
+            sendAmbient();
+    }
+    return true;
+}
+
+void TrailCurrent::sendAmbient()
+{
+    const QVariantMap &a = m_ambient;
+    const QByteArray data = Tributary::ledCommand(a.value("on").toBool(), a.value("b").toInt(), a.value("rainbow").toBool(),
+                                                  a.value("h").toDouble(), a.value("s").toDouble());
+    m_ambientDirty = false;
+    m_ambientSent = now();
+    sendRaw(Tributary::LedCommandId, data, QStringLiteral("TributaryLedCommand"));
+}
+
 // Sends what is waiting, checks what was sent against the status, and gives
 // up on what the bus has not taken
 void TrailCurrent::flushPending()
 {
     const qint64 t = now();
+    if (m_ambientDirty && t - m_ambientSent >= SendGapMs && blocked().isEmpty())
+        sendAmbient();
     for (auto it = m_pending.begin(); it != m_pending.end();) {
         const QString &key = it.key();
         Pending &p = it.value();

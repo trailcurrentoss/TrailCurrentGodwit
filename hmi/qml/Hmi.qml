@@ -20,7 +20,28 @@ QtObject {
     // Park until the vehicle CAN bus reports the real gear
     property string gear: "P"
     property string prevApp: ""
-    property int gvol: 60
+    // Guidance (gvol) and calls (pvol) are always a share of the media volume,
+    // the master: vol × gRatio and vol × pRatio. Both ratios start at 1, so
+    // they begin level with the music. Turning guidance or calls yourself
+    // (the knob during a prompt or a call, Settings › Sound) changes only the
+    // ratio, so they stay in proportion as the master is turned, and the
+    // master at 0 is silence for all. Mixer volumes are cubed, so a fixed
+    // ratio is a fixed loudness difference at every level, and the limits
+    // keep it within -18 dB (0.5) and +12 dB (1.6) of the master: a call can
+    // never be turned to 100 over a master of 1.
+    readonly property real minRatio: 0.5
+    readonly property real maxRatio: 1.6
+    property real gRatio: 1
+    property real pRatio: 1
+    property bool following: false
+    property int gvol: startVol
+    property int pvol: startVol
+    function followVol() {
+        following = true;
+        gvol = Ring.clamp(Math.round(vol * gRatio), 0, 100);
+        pvol = Ring.clamp(Math.round(vol * pRatio), 0, 100);
+        following = false;
+    }
     property double guideUntil: 0
     property string guideTxt: ""
     property bool resume: false
@@ -85,11 +106,23 @@ QtObject {
 
     // Volumes into the system mixer: one role each, so guidance and calls
     // keep their own levels
-    onVolChanged: Mixer.setVolume("multimedia", vol)
-    onGvolChanged: Mixer.setVolume("navigation", gvol)
+    onVolChanged: {
+        Mixer.setVolume("multimedia", vol);
+        followVol();
+    }
+    onGvolChanged: {
+        Mixer.setVolume("navigation", gvol);
+        if (following) return;
+        if (vol > 0) gRatio = Ring.clamp(gvol / vol, minRatio, maxRatio);
+        followVol(); // back within the limits, and 0 while the master is 0
+    }
+    onPvolChanged: {
+        Mixer.setVolume("communication", pvol);
+        if (following) return;
+        if (vol > 0) pRatio = Ring.clamp(pvol / vol, minRatio, maxRatio);
+        followVol();
+    }
     onMutedChanged: Mixer.setMuted("multimedia", muted || micOpen)
-    readonly property int phoneVolume: prefs.phoneVol
-    onPhoneVolumeChanged: Mixer.setVolume("communication", phoneVolume)
     property bool edit: false
     property var rsel: ({ energy: 0, water: 0, lights: 0, settings: 0 })
     property int czone: 0
@@ -101,6 +134,8 @@ QtObject {
     readonly property int startVol: 10
     property int vol: startVol
     property bool muted: false
+    // Each knob's recent volume clicks, for volStep
+    property var volClicks: [[], []]
     // On the head unit, the real tuner's; in the simulator, demo stations
     property var radio: Radio.available
         ? ({ band: "FM", fm: Radio.frequency, am: 880, ptr: 0, presets: Radio.presets })
@@ -780,7 +815,7 @@ QtObject {
     function o_message(s, k, d) {
         if (k !== "turn") { msgAct(s, k); return; }
         // The left knob sets the voice's volume while a message is spoken
-        if (s === 0 && Voice.speaking) { gvol = Ring.clamp(gvol + d * 2, 0, 100); return; }
+        if (s === 0 && Voice.speaking) { gvol = Ring.clamp(gvol + volStep(s, d), 0, 100); return; }
         var own = owner(true)[s], h = hmi["o_" + own] || hmi["a_" + own];
         if (h) h(s, k, d);
     }
@@ -1388,7 +1423,7 @@ QtObject {
         return i < 0 ? "Not connected" : "Camera " + (i + 1) + " · port " + L[i].port + " · " + L[i].name;
     }
     property var prefs: ({ bright: 100, ring: 90, autodim: true, appearance: "Light",
-                           phoneVol: 60, bal: 0, fader: 0, bass: 2, mid: 0, treble: 1, touchSound: true, wake: true,
+                           bal: 0, fader: 0, bass: 2, mid: 0, treble: 1, touchSound: true, wake: true,
                            avoidHwy: false, avoidTolls: false,
                            tempUnit: "F", distUnit: "mi", volUnit: "gal", clock24: false, autoTime: true, tz: "Mountain" })
 
@@ -1754,11 +1789,21 @@ QtObject {
             else answerCall();
         } else if (k !== "turn") endCall("Call declined");
     }
+    // A volume click moves 1%, or 3% and then 6% while the knob is spun: 3,
+    // and 5 or more, clicks inside 500 ms. Only a real spin speeds it up: the
+    // dials can report one notch twice within ~100 ms, which must stay small.
+    function volStep(s, d) {
+        var now = Date.now();
+        var t = volClicks[s].filter(function (x) { return now - x < 500; });
+        t.push(now);
+        volClicks[s] = t;
+        return d * (t.length >= 5 ? 6 : t.length >= 3 ? 3 : 1);
+    }
     function o_silence(s, k, d) {
         if (!phone.silent) { upd("phone", { silent: true }); toast("Ringer silenced · leave Reverse to answer"); }
     }
     function o_guide(s, k, d) {
-        if (k === "turn") { gvol = Ring.clamp(gvol + d * 2, 0, 100); guideUntil = Math.max(guideUntil, Date.now() + 1500); guideTimer.restart(); }
+        if (k === "turn") { gvol = Ring.clamp(gvol + volStep(s, d), 0, 100); guideUntil = Math.max(guideUntil, Date.now() + 1500); guideTimer.restart(); }
         if (k === "press") { Voice.stop(); guideUntil = 0; }
         if (k === "hold") { Voice.stop(); upd("nav", { voice: false }); guideUntil = 0; toast("Voice guidance off"); }
     }
@@ -1770,13 +1815,13 @@ QtObject {
     function o_interlock(s, k, d) { if (k !== "turn" && level.jacks === "Down") retract(); }
     function o_endcall(s, k, d) { if (k !== "turn") endCall("Call ended"); else toast("Audio paused during call"); }
     function o_call(s, k, d) {
-        if (k === "turn") vol = Ring.clamp(vol + d * 2, 0, 100);
+        if (k === "turn") pvol = Ring.clamp(pvol + volStep(s, d), 0, 100);
         if (k === "press") toggleMic();
         if (k === "hold") endCall("Call ended");
     }
     function o_audio(s, k, d) {
         var src = audioSrc;
-        if (k === "turn") { vol = Ring.clamp(vol + d * 2, 0, 100); muted = false; }
+        if (k === "turn") { vol = Ring.clamp(vol + volStep(s, d), 0, 100); muted = false; }
         // Weather Radio is heard while its app is open, whatever the source is
         if (weatherOpen) { if (k === "press") muted = !muted; return; }
         if (k === "press") srcToggle();
@@ -2222,7 +2267,9 @@ QtObject {
                 var v = !z.fresh ? "No data" : !z.on ? "Off" : z.dim ? z.b + "%" : "On";
                 return { n: z.n, kind: z.dim ? "swval" : "sw", on: z.on, v: v, frac: z.on ? z.b / 100 : 0, c: Ring.WARMW,
                          toggle: function () { TrailCurrent.setLight(z.key, !z.on); },
-                         adj: function (d) { TrailCurrent.setBrightness(z.key, Ring.clamp((z.on ? z.b : 0) + d * 5, 0, 100)); } };
+                         adj: function (d) { TrailCurrent.setBrightness(z.key, Ring.clamp((z.on ? z.b : 0) + d * 5, 0, 100)); },
+                         // From the slider, 0-100; 0 turns it off
+                         setPct: function (p) { TrailCurrent.setBrightness(z.key, Ring.clamp(Math.round(p), 0, 100)); } };
             });
         }
         if (a === "lights") {
@@ -2236,6 +2283,12 @@ QtObject {
                                      var b = Ring.clamp((q.on ? q.b : 0) + d * 5, 0, 100);
                                      return Object.assign({}, q, { b: b || q.b, on: b > 0 });
                                  }) };
+                             });
+                         },
+                         setPct: function (p) {
+                             var b = Ring.clamp(Math.round(p), 0, 100);
+                             upd("demoLights", function (L) {
+                                 return { zones: L.zones.map(function (q, j) { return j === i ? Object.assign({}, q, { b: b || q.b, on: b > 0 }) : q; }) };
                              });
                          } };
             });
@@ -2299,6 +2352,36 @@ QtObject {
     function a_energy(s, k, d) { listAct("energy", k, d); }
     function a_water(s, k, d) { listAct("water", k, d); }
     function a_lights(s, k, d) { listAct("lights", k, d); }
+
+    // ------------------------------------------------- ambient lighting
+    // The setting is TrailCurrent's: what was last sent to the strip (the
+    // Tributary dev board, src/tributary.h), kept across restarts. Nothing
+    // reports it back, so this is what the screen shows.
+    readonly property var ambient: TrailCurrent.ambient
+    function ambientSet(f) { TrailCurrent.setAmbient(f); }
+    // A colour from the wheel is always solid, and lights the strip if it was off
+    function ambientPick(h, s) { ambientSet({ h: h, s: s, rainbow: false, on: true }); }
+    function ambientRainbow() { ambientSet({ rainbow: !ambient.rainbow, on: true }); }
+    function ambientPower() { ambientSet({ on: !ambient.on }); }
+    // From the slider, 0-100; 0 is Off
+    function ambientSetPct(p) { p = Math.round(p); if (p < 1) ambientSet({ on: false }); else ambientSet({ on: true, b: Math.min(100, p) }); }
+    // 5% steps; below 5% is Off, and up from Off starts at 5%
+    function ambientStep(d) {
+        var A = ambient;
+        if (!A.on) { if (d > 0) ambientSet({ on: true, b: 5 }); return; }
+        var b = Math.round(A.b / 5) * 5 + d * 5;
+        if (b < 5) ambientSet({ on: false }); else ambientSet({ b: Math.min(100, b) });
+    }
+    // Turn: round the wheel 10° a click, or brightness while Rainbow is on.
+    // Press: Rainbow. Hold: brightness, turned down to Off; press when done.
+    function a_ambient(s, k, d) {
+        if (edit) { if (k === "turn") ambientStep(d); else edit = false; return; }
+        if (k === "press") { ambientRainbow(); return; }
+        if (k === "hold") { edit = true; return; }
+        var A = ambient;
+        if (A.rainbow) { ambientStep(d); return; }
+        ambientSet({ h: (Math.round(A.h / 10) * 10 + d * 10 + 360) % 360, s: A.s < 0.5 ? 1 : A.s, on: true });
+    }
     // ------------------------------------------------------------- Settings
     // Settings is a stack of pages. Each page is a list of rows; the right
     // knob turns through them, presses to act on one and holds to go back.
@@ -2540,10 +2623,11 @@ QtObject {
                              "Middle of the left tyres to the middle of the right tyres."));
             rows.push(rowChoice("Plateau Mounting", [0, 1, 2], Leveling.mounting, function (v) { Leveling.mounting = v; },
                                 function (v) { return ["Floor", "Left Wall", "Right Wall"][v]; }));
-            var L = level;
+            // Not "L": a var is function-wide and would hide Legal.js (L.VERSION) on every page
+            var lv = level;
             rows.push({ kind: "info", n: "Plateau", desc: "Plateau's tilt sensor settles its calibration by itself after a few minutes powered.",
-                        v: !tcLive ? "Simulated" : !L.fresh ? "Not heard" : L.imu === false ? "Sensor not found"
-                           : L.calibrated ? "Calibrated" : L.calibrated === false ? "Calibrating" : "Reporting" });
+                        v: !tcLive ? "Simulated" : !lv.fresh ? "Not heard" : lv.imu === false ? "Sensor not found"
+                           : lv.calibrated ? "Calibrated" : lv.calibrated === false ? "Calibrating" : "Reporting" });
             return rows;
         }
         case "tcModules":
@@ -2581,9 +2665,9 @@ QtObject {
             ];
         case "sound":
             return [
-                rowVal("Media Volume", "", 0, 100, 2, function (x) { return x + "%"; }, "vol"),
-                rowVal("Navigation Volume", "", 0, 100, 2, function (x) { return x + "%"; }, "gvol"),
-                rowVal("Phone Volume", "phoneVol", 0, 100, 2, function (x) { return x + "%"; }),
+                rowVal("Media Volume", "", 0, 100, 1, function (x) { return x + "%"; }, "vol"),
+                rowVal("Navigation Volume", "", 0, 100, 1, function (x) { return x + "%"; }, "gvol"),
+                rowVal("Phone Volume", "", 0, 100, 1, function (x) { return x + "%"; }, "pvol"),
                 rowVal("Balance", "bal", -10, 10, 1, function (x) { return x === 0 ? "Center" : (x < 0 ? "L " : "R ") + Math.abs(x); }),
                 rowVal("Fader", "fader", -10, 10, 1, function (x) { return x === 0 ? "Center" : (x < 0 ? "Front " : "Rear ") + Math.abs(x); }),
                 rowVal("Bass", "bass", -6, 6, 1, signed),
@@ -3204,7 +3288,7 @@ QtObject {
                        spec: function (k, T) { return { c: Ring.LIME, a: 0.08 + 0.92 * Ring.comet5(k, T, Ph.silent ? 0.4 : 1.1) * (Ph.silent ? 0.5 : 1) }; } });
         case "call": {
             c = Ph.call;
-            var mic = Ph.mic, v = vol;
+            var mic = Ph.mic, v = pvol;
             return mkEnc({ icon: mic ? "call" : "mic-off", value: v, sub: c.n, scale: "ramp", steps: 100, pos: v, haptic: v / 100,
                        color: mic ? "tx" : "heat", idc: mic ? Ring.LIME : Ring.RED, name: "Call Volume",
                        press: mic ? "Mute Mic" : "Unmute", hold: "End Call", holdC: Ring.RED,
@@ -3635,6 +3719,23 @@ QtObject {
                            note: "Bright LED = position in the list",
                            spec: Ring.mark5(Rs2.length > 1 ? si / (Rs2.length - 1) : 0, Ring.WHITE) });
         }
+        case "ambient": {
+            var Am = ambient, amCol = Ring.hsv(Am.h, Am.s), amLv = 0.25 + 0.75 * Am.b / 100;
+            if (edit)
+                return mkEnc({ label: "Brightness", value: Am.on ? Am.b + "%" : "Off", idc: Ring.WHITE, name: "Ambient Brightness",
+                               scale: "ramp", steps: 100, pos: Am.on ? Am.b : 0, haptic: Am.on ? Am.b / 100 : 0,
+                               press: "Done", note: "Fill = brightness · press to finish",
+                               spec: Ring.fill5(Am.on ? Am.b / 100 : 0, Ring.WHITE) });
+            return mkEnc({ label: "Ambient", value: !Am.on ? "Off" : Am.rainbow ? "Rainbow" : Ring.colourName(Am.h, Am.s), small: true,
+                           sub: Am.on ? Am.b + "%" : "Turn to light", idc: Am.on && !Am.rainbow ? amCol : Ring.WHITE,
+                           name: "Ambient Lighting", press: Am.rainbow ? "Rainbow Off" : "Rainbow", hold: "Brightness",
+                           note: !Am.on ? "Off · turn to light it" : Am.rainbow ? "Ring runs through the rainbow · turn = brightness"
+                                                                   : "Ring = the colour sent · turn = colour",
+                           // The rainbow laps in 3.6 s, as Tributary's does
+                           spec: !Am.on ? Ring.allC(Ring.NEU, 0.06)
+                               : Am.rainbow ? function (k, T) { return { c: Ring.hsv(T * 100 + k * 72, 1), a: amLv }; }
+                               : Ring.allC(amCol, amLv) });
+        }
         case "energy": case "water": case "lights": {
             var Rs = rows(own), i = Math.min(rsel[own] || 0, Rs.length - 1), r = Rs[i];
             var appName = D.APPS.find(function (x) { return x.id === own; }).name;
@@ -3730,7 +3831,7 @@ QtObject {
     function applyMix() {
         Mixer.setVolume("multimedia", vol);
         Mixer.setVolume("navigation", gvol);
-        Mixer.setVolume("communication", phoneVolume);
+        Mixer.setVolume("communication", pvol);
         Mixer.setMuted("multimedia", muted || micOpen);
     }
     // The role sinks came back at full volume: start over at the power-on volume

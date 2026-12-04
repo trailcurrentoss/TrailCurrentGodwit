@@ -1,0 +1,14 @@
+# short-description: NVMe image for the Seeed reComputer RK3588 / RK3576
+# long-description: GPT image with a FAT boot partition (kernel, the Godwit
+# device tree, extlinux/extlinux.conf) followed by an ext4 root. Seeed's
+# firmware (U-Boot) finds extlinux.conf on the first partition (the one
+# marked bootable). The first 16 MiB stay free, clear of Rockchip's loader
+# offsets. On first boot godwit-preinit adds the data and content partitions
+# after these. The partition IDs are fixed so that a new build's boot and root
+# still match the table of a drive updated in place.
+
+part /boot --source bootimg_partition --sourceparams="loader=u-boot" --fstype=vfat --label boot --active --align 16384 --size 128M --use-uuid --uuid E0641DDE-EAA5-427E-8C23-D5476272A92D --part-name boot
+
+part / --source rootfs --fstype=ext4 --label root --align 1024 --use-uuid --uuid 2796C775-357E-4814-AFF6-623A65CF452C --part-name root
+
+bootloader --ptable gpt --configfile="extlinux-${MACHINE}.conf"

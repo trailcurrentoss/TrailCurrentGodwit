@@ -28,6 +28,7 @@ var APPS = [
     { id: "level", name: "Leveling", icon: "speedometer" },
     { id: "track", name: "Track", icon: "flag" },
     { id: "lights", name: "Lighting", icon: "bulb" },
+    { id: "ambient", name: "Ambient", icon: "color-palette" },
     { id: "cams", name: "Cameras", icon: "videocam" },
     { id: "pictures", name: "Pictures", icon: "images" },
     { id: "videos", name: "Videos", icon: "film" },

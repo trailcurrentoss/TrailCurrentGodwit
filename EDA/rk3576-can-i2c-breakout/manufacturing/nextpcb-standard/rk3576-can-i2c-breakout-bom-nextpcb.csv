@@ -1,0 +1,6 @@
+Designator,Quantity,MPN,Manufacturer,Package/Footprint,Description,Procurement Type,Customer Note
+"C1,C2",2,12065C104MAT2A,Kyocera,1206,"Chip Capacitor, 100 nF, 50 V, 1206, 20 %",,
+J1,1,PPTC202LFBN-RC,Sullins Connector Solutions,reComputer_RK3576_GPIO_Socket_2x20_CAN_I2C,"2x20 2.54 mm socket that plugs onto the Seeed reComputer RK3576 40-pin header, with only these pins brought out: 1 3V3, 3 I2C3_SDA, 5 I2C3_SCL, 39 GND, 11 CAN0_RX, 13 CAN0_TX, 38 CAN1_RX, 40 CAN1_TX (Seeed reComputer RK3576 V1.0 schematic, sheet 35). The other 32 pins are bare holes in the matching footprint.",,
+"J2,J3",2,S4B-XH-SM4-TB(LF)(SN),Japan Solderless Terminals (JST),"SMD6,15.0X8.0",CONN HEADER SMD R/A 4POS 2.5MM,,
+"J4,J5",2,S3B-XH-SM4-TB(LF)(SN),Japan Solderless Terminals (JST),"SMD5,12.5X7.7",CONN HEADER SMD R/A 3POS 2.5MM,,
+"U1,U2",2,SN65HVD230DR,Texas Instruments (TI),SOP8,"3.3V CAN Transceiver with Standby Mode, 17 mA, -40 to 85 degC, 8-pin SOIC (D), Green (RoHS & no Sb/Br)",,

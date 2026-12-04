@@ -1,13 +1,15 @@
 # Building and flashing the Godwit image
 
 The head unit runs Automotive Grade Linux **Vimba 22.0.0** (Yocto
-*wrynose*). The same Godwit image builds for two boards:
+*wrynose*). The same Godwit image builds for these boards:
 
 | Board | Folder | Yocto machine | Boots from | Flashed with | Step-by-step guide |
 |---|---|---|---|---|---|
 | Radxa Dragon Q6A (Qualcomm QCS6490) | `boards/dragon-q6a` | `dragon-q6a` | NVMe, eMMC, microSD or USB | EDL over a USB-A cable, or `bmaptool` to a card | [boards/dragon-q6a/README.md](boards/dragon-q6a/README.md) |
 | Raspberry Pi CM5 on a base board with an M.2 slot | `boards/rpi-cm5` | `raspberrypi5` | NVMe | `rpiboot` over the base board's USB-C port | [boards/rpi-cm5/README.md](boards/rpi-cm5/README.md) |
 | Raspberry Pi 5 with an NVMe HAT and a Waveshare 10.1" DSI panel | `boards/rpi5-dsi` | `raspberrypi5` (build directory `build-rpi5-dsi`) | NVMe | `bmaptool` from the Pi booted off another card, or a USB NVMe enclosure | [boards/rpi5-dsi/README.md](boards/rpi5-dsi/README.md) |
+| Seeed reComputer RK3588 (Rockchip RK3588) | `boards/recomputer-rk3588` | `recomputer-rk3588` | NVMe, started by Seeed's firmware (take the microSD card out) | `flash-recomputer.sh` to a USB NVMe enclosure | [boards/recomputer-rk/README.md](boards/recomputer-rk/README.md) |
+| Seeed reComputer RK3576 (Rockchip RK3576) | `boards/recomputer-rk3576` | `recomputer-rk3576` | NVMe, started by Seeed's firmware (take the microSD card out) | `flash-recomputer.sh` to a USB NVMe enclosure | [boards/recomputer-rk/README.md](boards/recomputer-rk/README.md) |
 
 **To build and flash a head unit, follow the guide for your board.** This
 page covers what the boards share: preparing the build machine, how the
@@ -34,8 +36,17 @@ os/
       board.env         reuses rpi-cm5's NVMe and HMI features
       meta-rpi5-dsi/    the Waveshare 10.1" DSI panel, and the HMI turned to landscape
         dynamic-layers/godwit/
+    recomputer-rk3588/
+      board.env         machine and features; the layer is shared with the RK3576
+    recomputer-rk3576/
+      board.env
+    recomputer-rk/      no board.env: the layer both reComputers use
+      meta-recomputer-rk/  Rockchip 6.1 kernel, Seeed's device trees, NVMe boot, RKLLM on the NPU
+        dynamic-layers/godwit/
+      flash-recomputer.sh  writes the image to an NVMe drive in a USB enclosure
   scripts/setup.sh      fetches AGL and makes a build directory for one board
   docs/maps.md          installing the offline map bundle (every board)
+  docs/boot-time.md     boot time on each board, and where it goes
   agl/                  the AGL checkout and every board's build directory (not in git)
 ```
 
@@ -129,7 +140,7 @@ development tools. Each board's defaults are in its `board.env`.
 ## Build the image
 
 ```sh
-source agl/build-<name>/agl-init-build-env    # build-dragon-q6a, build-raspberrypi5 or build-rpi5-dsi
+source agl/build-<name>/agl-init-build-env    # build-dragon-q6a, build-raspberrypi5, build-rpi5-dsi, build-recomputer-rk3588 or build-recomputer-rk3576
 bitbake godwit-image
 ```
 
@@ -189,7 +200,7 @@ How the drive is laid out depends on the board's `GODWIT_STORAGE`:
   filesystem to fill the drive on first boot, alongside the HMI. **This gives no
   factory reset:** nothing acts on the request from Settings, so a board that will
   hold anyone's data needs `godwit-storage`.
-- **`godwit-storage`** (Dragon Q6A and Raspberry Pi CM5). `godwit-preinit` runs
+- **`godwit-storage`** (Dragon Q6A, Raspberry Pi CM5 and the reComputers). `godwit-preinit` runs
   before systemd (`init=` on the kernel command line) and on first boot adds to the
   flashed boot and root:
 
@@ -271,5 +282,9 @@ probably belongs in the board's layer.
   yet kept across a restart.
 - **Gear**: the HMI assumes Park until the vehicle CAN bus reports the real
   gear, so the password keyboards work on the bench.
+- **Two network managers**: ConnMan and systemd-networkd both run and both
+  manage `eth0` (seen on the reComputer RK3576, 3 Dec 2026). The HMI's
+  network settings use ConnMan. Check every board and leave one in charge of
+  each port, so they don't both run DHCP on it.
 
 Each board's guide lists its own gaps.

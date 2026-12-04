@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""Godwit's language model on the Hexagon NPU, behind a loopback HTTP API.
+"""Godwit's language model on the board's NPU, behind a loopback HTTP API.
 
-Llama 3.2 1B, compiled for the QCS6490's Hexagon v68 by Radxa, runs through
-Qualcomm Genie (libGenie.so). The model is loaded onto the NPU once at start
-and stays resident, so a request costs only its tokens.
+The model runs on the NPU through one of two runtimes, chosen by
+GODWIT_LLM_BACKEND:
+
+  genie  Qualcomm Genie (libGenie.so) on the Dragon Q6A's Hexagon v68, with
+         Radxa's compiled Llama 3.2 1B (the default)
+  rkllm  Rockchip RKLLM (librkllmrt.so) on the RK3588 / RK3576 NPU of the
+         Seeed reComputers, with a model converted by rkllm-toolkit
+         (llm/rkllm/convert_model.py)
+
+GODWIT_LLM_TEMPLATE names the model's chat template: llama3 (the default)
+or qwen3 (Qwen3 and Qwen3.5, answering without thinking).
+
+The model is loaded onto the NPU once at start and stays resident, so a
+request costs only its tokens.
 
 The API is the Ollama-style one TrailCurrent Peregrine's genie_server.py
 serves, which this file is adapted from:
@@ -22,8 +33,13 @@ The HMI (hmi/src/llm.cpp) uses it to turn spoken requests into commands.
 Standard library only; bound to 127.0.0.1.
 
 Environment:
-  GENIE_DIR     the model bundle (default /usr/share/godwit/llm)
+  GODWIT_LLM_BACKEND  genie or rkllm (default genie)
+  GODWIT_LLM_TEMPLATE llama3 or qwen3 (default llama3)
+  GENIE_DIR     the Genie model bundle (default /usr/share/godwit/llm)
   GENIE_CONFIG  its Genie dialog config (default <GENIE_DIR>/godwit-genie-config.json)
+  RKLLM_MODEL   the .rkllm model (default /usr/share/godwit/llm/model.rkllm)
+  RKLLM_LIB     the RKLLM runtime (default librkllmrt.so, found by the loader)
+  RKLLM_CONTEXT its context in tokens (default 2048, as convert_model.py makes it)
   LLM_HOST, LLM_PORT  where to listen (default 127.0.0.1:11434)
 """
 
@@ -36,12 +52,21 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+BACKEND = os.getenv("GODWIT_LLM_BACKEND", "genie")
+TEMPLATE = os.getenv("GODWIT_LLM_TEMPLATE", "llama3")
 GENIE_DIR = os.getenv("GENIE_DIR", "/usr/share/godwit/llm")
 GENIE_LIB = os.path.join(GENIE_DIR, "libGenie.so")
 GENIE_CONFIG = os.getenv("GENIE_CONFIG", os.path.join(GENIE_DIR, "godwit-genie-config.json"))
 HOST = os.getenv("LLM_HOST", "127.0.0.1")
 PORT = int(os.getenv("LLM_PORT", "11434"))
-MODEL_LABEL = "llama3.2:1b-npu"
+RKLLM_MODEL = os.getenv("RKLLM_MODEL", "/usr/share/godwit/llm/model.rkllm")
+RKLLM_LIB = os.getenv("RKLLM_LIB", "librkllmrt.so")
+MODEL_LABEL = os.getenv("GODWIT_LLM_LABEL", "llama3.2:1b-npu")
+# RKLLM, as godwit-genie-config.json sets Genie: at most this many new
+# tokens, picking the likeliest token each step. Its context is what
+# llm/rkllm/convert_model.py converts the model for.
+MAX_NEW_TOKENS = 96
+RKLLM_CONTEXT = int(os.getenv("RKLLM_CONTEXT", "2048"))
 
 # Genie C API (GenieCommon.h, GenieDialog.h)
 GENIE_STATUS_SUCCESS = 0
@@ -58,19 +83,35 @@ def log(msg):
 
 
 def build_prompt(system, user, prefill=""):
-    """System and user text in Llama 3.2's chat template."""
+    """System and user text in the model's chat template."""
     return build_chat([{"role": "system", "content": system}, {"role": "user", "content": user}], prefill)
 
 
+# Each template: what starts the text, one turn, and the start of the
+# assistant's answer
+TEMPLATES = {
+    # Llama 3.x
+    "llama3": ("<|begin_of_text|>",
+               "<|start_header_id|>{role}<|end_header_id|>\n\n{content}<|eot_id|>",
+               "<|start_header_id|>assistant<|end_header_id|>\n\n"),
+    # Qwen3 / Qwen3.5 (ChatML). The empty think block is how Qwen3's own
+    # template answers without thinking.
+    "qwen3": ("",
+               "<|im_start|>{role}\n{content}<|im_end|>\n",
+               "<|im_start|>assistant\n<think>\n\n</think>\n\n"),
+}
+
+
 def build_chat(messages, prefill=""):
-    """Turns in Llama 3.2's chat template, then the assistant's answer begun
+    """Turns in the model's chat template, then the assistant's answer begun
     with prefill"""
-    parts = ["<|begin_of_text|>"]
+    start, turn, answer = TEMPLATES[TEMPLATE]
+    parts = [start]
     for m in messages:
         role, content = m.get("role"), m.get("content", "")
         if role in ("system", "user", "assistant") and content:
-            parts.append(f"<|start_header_id|>{role}<|end_header_id|>\n\n{content}<|eot_id|>")
-    parts.append("<|start_header_id|>assistant<|end_header_id|>\n\n" + prefill)
+            parts.append(turn.format(role=role, content=content))
+    parts.append(answer + prefill)
     return "".join(parts)
 
 
@@ -166,6 +207,217 @@ class Genie:
                 self._config = ctypes.c_void_p()
 
 
+class _RkllmExtendParam(ctypes.Structure):
+    _fields_ = [
+        ("base_domain_id", ctypes.c_int32),
+        ("embed_flash", ctypes.c_int8),
+        ("enabled_cpus_num", ctypes.c_int8),
+        ("enabled_cpus_mask", ctypes.c_uint32),
+        ("n_batch", ctypes.c_uint8),
+        ("use_cross_attn", ctypes.c_int8),
+        ("reserved", ctypes.c_uint8 * 104),
+    ]
+
+
+class _RkllmParam(ctypes.Structure):
+    _fields_ = [
+        ("model_path", ctypes.c_char_p),
+        ("max_context_len", ctypes.c_int32),
+        ("max_new_tokens", ctypes.c_int32),
+        ("top_k", ctypes.c_int32),
+        ("n_keep", ctypes.c_int32),
+        ("top_p", ctypes.c_float),
+        ("temperature", ctypes.c_float),
+        ("repeat_penalty", ctypes.c_float),
+        ("frequency_penalty", ctypes.c_float),
+        ("presence_penalty", ctypes.c_float),
+        ("mirostat", ctypes.c_int32),
+        ("mirostat_tau", ctypes.c_float),
+        ("mirostat_eta", ctypes.c_float),
+        ("skip_special_token", ctypes.c_bool),
+        ("ignore_eos_token", ctypes.c_bool),
+        ("is_async", ctypes.c_bool),
+        ("extend_param", _RkllmExtendParam),
+    ]
+
+
+class _RkllmImage(ctypes.Structure):
+    _fields_ = [("image_embed", ctypes.c_void_p), ("n_image_tokens", ctypes.c_size_t),
+                ("n_image", ctypes.c_size_t), ("image_start", ctypes.c_char_p),
+                ("image_end", ctypes.c_char_p), ("image_content", ctypes.c_char_p),
+                ("image_width", ctypes.c_size_t), ("image_height", ctypes.c_size_t)]
+
+
+class _RkllmVideo(ctypes.Structure):
+    _fields_ = [("video_embed", ctypes.c_void_p), ("n_frame_tokens", ctypes.c_size_t),
+                ("n_frame_per_video", ctypes.c_size_t), ("n_video", ctypes.c_size_t),
+                ("video_start", ctypes.c_char_p), ("video_end", ctypes.c_char_p),
+                ("video_content", ctypes.c_char_p), ("frame_width", ctypes.c_size_t),
+                ("frame_height", ctypes.c_size_t)]
+
+
+class _RkllmAudio(ctypes.Structure):
+    _fields_ = [("audio_embed", ctypes.c_void_p), ("n_audio_tokens", ctypes.c_size_t),
+                ("n_audio", ctypes.c_size_t), ("audio_start", ctypes.c_char_p),
+                ("audio_end", ctypes.c_char_p), ("audio_content", ctypes.c_char_p)]
+
+
+class _RkllmMultiModalInput(ctypes.Structure):
+    _fields_ = [("prompt", ctypes.c_char_p), ("image", _RkllmImage),
+                ("video", _RkllmVideo), ("audio", _RkllmAudio)]
+
+
+class _RkllmTokenInput(ctypes.Structure):
+    _fields_ = [("input_ids", ctypes.c_void_p), ("n_tokens", ctypes.c_size_t)]
+
+
+class _RkllmInputUnion(ctypes.Union):
+    _fields_ = [("prompt_input", ctypes.c_char_p),
+                ("embed_input", _RkllmTokenInput),  # same layout: pointer, size_t
+                ("token_input", _RkllmTokenInput),
+                ("multimodal_input", _RkllmMultiModalInput)]
+
+
+class _RkllmInput(ctypes.Structure):
+    _anonymous_ = ("u",)
+    _fields_ = [("role", ctypes.c_char_p), ("enable_thinking", ctypes.c_bool),
+                ("input_type", ctypes.c_int), ("u", _RkllmInputUnion)]
+
+
+class _RkllmInferParam(ctypes.Structure):
+    _fields_ = [("mode", ctypes.c_int), ("lora_params", ctypes.c_void_p),
+                ("prompt_cache_params", ctypes.c_void_p), ("sampling_params", ctypes.c_void_p),
+                ("keep_history", ctypes.c_int), ("max_new_tokens", ctypes.c_int32)]
+
+
+class _RkllmHidden(ctypes.Structure):
+    _fields_ = [("hidden_states", ctypes.c_void_p), ("embd_size", ctypes.c_int),
+                ("num_tokens", ctypes.c_int)]
+
+
+class _RkllmPerf(ctypes.Structure):
+    _fields_ = [("prefill_time_ms", ctypes.c_float), ("prefill_tokens", ctypes.c_int),
+                ("generate_time_ms", ctypes.c_float), ("generate_tokens", ctypes.c_int),
+                ("memory_usage_mb", ctypes.c_float)]
+
+
+class _RkllmResult(ctypes.Structure):
+    _fields_ = [("text", ctypes.c_char_p), ("token_id", ctypes.c_int32),
+                ("last_hidden_layer", _RkllmHidden), ("logits", _RkllmHidden),
+                ("perf", _RkllmPerf)]
+
+
+class _RkllmCallbacks(ctypes.Structure):
+    _fields_ = [("result_callback", ctypes.c_void_p), ("result_userdata", ctypes.c_void_p),
+                ("tokenizer_callback", ctypes.c_void_p), ("tokenizer_userdata", ctypes.c_void_p),
+                ("embed_callback", ctypes.c_void_p), ("embed_userdata", ctypes.c_void_p)]
+
+
+class Rkllm:
+    """librkllmrt.so (RKLLM 1.3, rkllm.h) with one model kept loaded on the
+    Rockchip NPU. Same interface as Genie."""
+
+    # int (*)(RKLLMResult *result, void *userdata, LLMCallState state)
+    _Callback = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.POINTER(_RkllmResult), ctypes.c_void_p, ctypes.c_int)
+    _RUN_NORMAL, _RUN_WAITING, _RUN_FINISH, _RUN_ERROR = 0, 1, 2, 3
+    _INPUT_PROMPT = 0
+    _INFER_GENERATE = 0
+
+    def __init__(self):
+        L = self._lib = ctypes.CDLL(RKLLM_LIB, mode=ctypes.RTLD_GLOBAL)
+        L.rkllm_createDefaultParam.restype = _RkllmParam
+        L.rkllm_createDefaultParam.argtypes = []
+        for name, args in (
+            ("rkllm_init", [ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(_RkllmParam),
+                            ctypes.POINTER(_RkllmCallbacks)]),
+            ("rkllm_destroy", [ctypes.c_void_p]),
+            ("rkllm_run", [ctypes.c_void_p, ctypes.POINTER(_RkllmInput),
+                           ctypes.POINTER(_RkllmInferParam), ctypes.c_void_p]),
+            ("rkllm_abort", [ctypes.c_void_p]),
+            ("rkllm_set_chat_template", [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p,
+                                         ctypes.c_char_p]),
+        ):
+            fn = getattr(L, name)
+            fn.restype = ctypes.c_int
+            fn.argtypes = args
+        self.version = "rkllm"
+        self._lock = threading.Lock()
+        self._handle = ctypes.c_void_p()
+        # Set per query: where the callback puts the text, and the stops
+        self._chunks = []
+        self._stop = ()
+        self._aborted = threading.Event()
+        self._failed = False
+        # Kept referenced for as long as the runtime may call it
+        self._cb = self._Callback(self._on_result)
+
+        param = L.rkllm_createDefaultParam()
+        self._model_path = RKLLM_MODEL.encode()
+        param.model_path = self._model_path
+        param.max_context_len = RKLLM_CONTEXT
+        param.max_new_tokens = MAX_NEW_TOKENS
+        param.top_k = 1
+        param.top_p = 0.95
+        param.temperature = 0.8
+        param.skip_special_token = True
+        param.is_async = False
+        callbacks = _RkllmCallbacks()
+        callbacks.result_callback = ctypes.cast(self._cb, ctypes.c_void_p)
+        status = L.rkllm_init(ctypes.byref(self._handle), ctypes.byref(param), ctypes.byref(callbacks))
+        if status != 0:
+            raise RuntimeError(f"rkllm_init failed: status={status}")
+        # build_chat writes the model's template itself: no template of the
+        # runtime's around it
+        L.rkllm_set_chat_template(self._handle, b"", b"", b"")
+
+    def _on_result(self, result, _user, state):
+        if state == self._RUN_ERROR:
+            self._failed = True
+        elif state == self._RUN_NORMAL and result and result.contents.text:
+            self._chunks.append(result.contents.text.decode("utf-8", errors="replace"))
+            if self._stop and not self._aborted.is_set() and any(s in "".join(self._chunks) for s in self._stop):
+                self._aborted.set()
+                threading.Thread(target=self._lib.rkllm_abort, args=(self._handle,), daemon=True).start()
+        return 0
+
+    def generate(self, prompt, stop=()):
+        """The answer to one prompt, ended at the first stop string (kept).
+        One query at a time on the NPU; rkllm_run calls back with the text
+        from inside the call, and a stop aborts it from another thread."""
+        with self._lock:
+            self._chunks, self._stop = [], tuple(stop)
+            self._aborted.clear()
+            self._failed = False
+            prompt_bytes = prompt.encode("utf-8")
+            inp = _RkllmInput()
+            inp.role = b"user"
+            inp.enable_thinking = False
+            inp.input_type = self._INPUT_PROMPT
+            inp.prompt_input = prompt_bytes
+            infer = _RkllmInferParam()
+            infer.mode = self._INFER_GENERATE
+            # Every request stands alone
+            infer.keep_history = 0
+            status = self._lib.rkllm_run(self._handle, ctypes.byref(inp), ctypes.byref(infer), None)
+            text = "".join(self._chunks)
+        if (status != 0 or self._failed) and not self._aborted.is_set():
+            raise RuntimeError(f"rkllm_run failed: status={status}")
+        for s in stop:
+            at = text.find(s)
+            if at >= 0:
+                text = text[:at + len(s)]
+        return text.strip()
+
+    def close(self):
+        """Free the model on the NPU"""
+        with self._lock:
+            if self._handle:
+                self._lib.rkllm_destroy(self._handle)
+                self._handle = ctypes.c_void_p()
+
+
+BACKENDS = {"genie": Genie, "rkllm": Rkllm}
+
 genie = None
 
 
@@ -184,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         elif genie is None:
             self._reply(503, {"status": "loading"})
         else:
-            self._reply(200, {"status": "ok", "backend": "npu", "genie": genie.version})
+            self._reply(200, {"status": "ok", "backend": "npu", "runtime": BACKEND, BACKEND: genie.version})
 
     def do_POST(self):
         if self.path not in ("/api/generate", "/api/chat"):
@@ -244,11 +496,16 @@ def main():
     # Reachable at once; GET / says "loading" until the model is on the NPU
     server = Server((HOST, PORT), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    log(f"listening on {HOST}:{PORT}, loading {GENIE_DIR}")
+    if BACKEND not in BACKENDS or TEMPLATE not in TEMPLATES:
+        log(f"unknown GODWIT_LLM_BACKEND {BACKEND!r} or GODWIT_LLM_TEMPLATE {TEMPLATE!r}; "
+            f"expected one of {sorted(BACKENDS)} and {sorted(TEMPLATES)}")
+        server.shutdown()
+        sys.exit(1)
+    log(f"listening on {HOST}:{PORT}, loading {RKLLM_MODEL if BACKEND == 'rkllm' else GENIE_DIR} with {BACKEND}")
     start = time.monotonic()
     g = None
     try:
-        g = Genie()
+        g = BACKENDS[BACKEND]()
         g.generate(build_prompt("Reply with one word.", "hi"))
     except Exception as e:
         log(f"cannot load the model: {e!r}")
@@ -257,7 +514,7 @@ def main():
         server.shutdown()
         sys.exit(1)
     genie = g
-    log(f"ready on the NPU (Genie {g.version}) after {time.monotonic() - start:.1f}s")
+    log(f"ready on the NPU ({BACKEND} {g.version}) after {time.monotonic() - start:.1f}s")
     stop.wait()
     log("stopping: freeing the model on the NPU")
     server.shutdown()

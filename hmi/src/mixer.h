@@ -43,6 +43,7 @@ signals:
 private:
     struct Want { int volume = -1; int muted = -1; };
 
+    void apply();
     void flush();
     void run(const QStringList &args);
     void resolve();
@@ -56,6 +57,5 @@ private:
     QStringList m_queue;             // one wpctl command per entry, space separated
     QProcess *m_proc = nullptr;
     QProcess *m_watchProc = nullptr;
-    QTimer m_timer;
     QTimer m_watchTimer;
 };

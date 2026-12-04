@@ -147,7 +147,7 @@ UFS. Radxa's tree adds all three, which is why this layer uses it.
 |---|---|
 | `70-godwit-gnss.rules` | `0002-arm64-dts-qcom-dragon-q6a-Enable-I2C6-for-GNSS.patch` turns on I2C6 (`998000.i2c`), header pins 3 and 5. Its bus number depends on probe order, so this rule names it `/dev/gnss-i2c`, which the HMI reads. |
 | `godwit-llm` | The voice assistant's language model service on the NPU ([../../../llm](../../../llm)), which the HMI recommends here. It runs as `godwit-llm` in the `fastrpc` group. |
-| `70-godwit-audio.rules` | The on-board codec's headphone amplifiers (`HPHL`, `HPHR`, the 3.5 mm output) power up at +6 dB, which clips speech. The rule sets them to -6 dB (step 16 of 24) with `amixer` when the card appears; volume is then set per audio role in software. |
+| `70-godwit-audio.rules` | The on-board codec's headphone amplifiers (`HPHL`, `HPHR`, the 3.5 mm output) power up at +6 dB, which clips speech. The rule sets them to 0 dB (step 20 of 24) with `amixer` when the card appears, and the `alsa-ucm-conf` bbappend makes the card's UCM boot sequence set the same level (it would otherwise put them at -27 dB); volume is then set per audio role in software. |
 | `61-godwit-output.conf` | Keeps the 3.5 mm jack, which feeds the vehicle's amplifier, the default output whatever is plugged in. AGL ranks USB outputs above the on-board codec, so a USB speakerphone or headset would otherwise take all audio. |
 
 ## Known gaps

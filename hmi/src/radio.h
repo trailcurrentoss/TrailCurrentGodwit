@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QQmlEngine>
@@ -136,5 +137,7 @@ private:
 
     QTimer m_tuneDelay;   // a knob spun fast tunes once, where it stopped
     QTimer m_retry;       // looks for the dongle again
+    QString m_usbSeen;    // the USB devices when the dongle was last missed
+    QElapsedTimer m_sinceTry;
     QTimer m_saveDelay;
 };

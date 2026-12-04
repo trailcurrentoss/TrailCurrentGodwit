@@ -34,7 +34,7 @@ qt_add_executable(godwit-hmi
     src/power.cpp src/power.h
     src/canbus.cpp src/canbus.h
     src/dbc.cpp src/dbc.h
-    src/trailcurrent.cpp src/trailcurrent.h
+    src/trailcurrent.cpp src/trailcurrent.h src/tributary.h
     src/solar.cpp src/solar.h
     src/leveling.cpp src/leveling.h
     src/tracks.cpp src/tracks.h
@@ -76,6 +76,7 @@ qt_add_qml_module(godwit-hmi
         qml/components/Num.qml
         qml/components/ListRows.qml
         qml/components/Switch.qml
+        qml/components/LevelSlider.qml
         qml/components/Keyboard.qml
         qml/components/AppPage.qml
         qml/components/TrafficPage.qml
@@ -114,6 +115,7 @@ qt_add_qml_module(godwit-hmi
         qml/apps/VideosApp.qml
         qml/apps/SettingsApp.qml
         qml/apps/LightButtonsSetup.qml
+        qml/apps/AmbientApp.qml
     RESOURCES
         assets/fonts/Inter-Regular.ttf
         assets/fonts/Inter-SemiBold.ttf
@@ -216,6 +218,7 @@ qt_add_qml_module(godwit-hmi
         assets/energy/van_overcast_dark.png
         assets/energy/van_overcast_light.png
         assets/energy/van_windows.png
+        assets/ambient/colour_wheel.png
 )
 
 file(GLOB GODWIT_ICONS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} assets/icons/*.svg)
@@ -259,7 +262,7 @@ if(GODWIT_TESTS)
     add_test(NAME dbc COMMAND tst_dbc)
     find_package(Qt6 REQUIRED COMPONENTS Qml)
     qt_add_executable(tst_trailcurrent tests/tst_trailcurrent.cpp tests/stub_music.cpp
-        src/trailcurrent.cpp src/trailcurrent.h src/dbc.cpp src/dbc.h src/canbus.cpp src/canbus.h)
+        src/trailcurrent.cpp src/trailcurrent.h src/tributary.h src/dbc.cpp src/dbc.h src/canbus.cpp src/canbus.h)
     target_include_directories(tst_trailcurrent PRIVATE src)
     target_link_libraries(tst_trailcurrent PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Multimedia Qt6::Test)
     add_test(NAME trailcurrent COMMAND tst_trailcurrent)

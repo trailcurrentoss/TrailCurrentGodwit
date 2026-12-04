@@ -1,0 +1,4 @@
+# The GNSS receiver's I2C bus on the reComputer RK3576: I2C3 (2ac60000) on
+# 40-pin header pins 3 and 5. Its bus number depends on probe order, so give
+# it the fixed name the HMI reads.
+SUBSYSTEM=="i2c-dev", KERNELS=="2ac60000.i2c", GROUP="godwit", MODE="0660", SYMLINK+="gnss-i2c"

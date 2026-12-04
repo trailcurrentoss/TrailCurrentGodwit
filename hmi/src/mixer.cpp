@@ -39,9 +39,6 @@ Mixer::Mixer(QObject *parent)
     const bool wanted = qEnvironmentVariableIntValue("GODWIT_MIXER") == 1
         || QGuiApplication::platformName() == QLatin1String("eglfs");
     m_available = wanted && !QStandardPaths::findExecutable(QStringLiteral("wpctl")).isEmpty();
-    m_timer.setSingleShot(true);
-    m_timer.setInterval(60);
-    connect(&m_timer, &QTimer::timeout, this, &Mixer::flush);
     if (m_available) {
         m_watchTimer.setInterval(3000);
         connect(&m_watchTimer, &QTimer::timeout, this, &Mixer::watch);
@@ -54,7 +51,7 @@ void Mixer::setVolume(const QString &role, int percent)
     if (!m_available)
         return;
     m_want[role].volume = qBound(0, percent, 100);
-    m_timer.start();
+    apply();
 }
 
 void Mixer::setMuted(const QString &role, bool muted)
@@ -62,7 +59,17 @@ void Mixer::setMuted(const QString &role, bool muted)
     if (!m_available)
         return;
     m_want[role].muted = muted ? 1 : 0;
-    m_timer.start();
+    apply();
+}
+
+// A volume change is heard at once: with no wpctl running it goes out now.
+// While one runs, turns only update m_want, and when it finishes the latest
+// value goes out, never the ones turned past. Nothing waits for the knob to
+// stop, and a slow wpctl never builds a backlog the sound trails behind.
+void Mixer::apply()
+{
+    if (!m_proc)
+        flush();
 }
 
 void Mixer::resolve()
@@ -117,10 +124,16 @@ void Mixer::flush()
             qCWarning(lcMix) << "no PipeWire sink for role" << it.key();
             continue;
         }
+        // A newer value replaces one still waiting for the same sink
+        const auto put = [this, &id](const QString &cmd, const QString &value) {
+            const QString head = cmd + QLatin1Char(' ') + id + QLatin1Char(' ');
+            m_queue.removeIf([&head](const QString &q) { return q.startsWith(head); });
+            m_queue << head + value;
+        };
         if (it->volume >= 0)
-            m_queue << QStringLiteral("set-volume %1 %2").arg(id).arg(it->volume / 100.0, 0, 'f', 2);
+            put(QStringLiteral("set-volume"), QString::number(it->volume / 100.0, 'f', 2));
         if (it->muted >= 0)
-            m_queue << QStringLiteral("set-mute %1 %2").arg(id).arg(it->muted);
+            put(QStringLiteral("set-mute"), QString::number(it->muted));
     }
     m_want.clear();
     if (!m_proc && !m_queue.isEmpty())
@@ -139,7 +152,9 @@ void Mixer::run(const QStringList &args)
         }
         m_proc->deleteLater();
         m_proc = nullptr;
-        if (!m_queue.isEmpty())
+        if (!m_want.isEmpty())
+            flush(); // turned while this ran: queue the latest, then run on
+        else if (!m_queue.isEmpty())
             run(m_queue.takeFirst().split(QLatin1Char(' ')));
     });
     m_proc->start(QStringLiteral("wpctl"), args);

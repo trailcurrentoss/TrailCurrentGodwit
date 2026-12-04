@@ -1,6 +1,7 @@
 #include "radio.h"
 #include "music.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -17,6 +18,8 @@ constexpr int kPresets = 6;
 // What godwit-radio counts as a station; see its main.cpp
 constexpr double kStationDb = 9.0;
 constexpr double kStationRms = 0.03;
+// With no dongle, how often to try anyway when no USB device has come or gone
+constexpr qint64 kNoTunerRetryMs = 60000;
 
 int hzOf(double mhz)
 {
@@ -40,6 +43,14 @@ QString genreOf(int pty)
         "Public", "College", "", "", "", "", "", "Weather", "", "",
     };
     return pty >= 0 && pty < 32 ? QString::fromLatin1(names[pty]) : QString();
+}
+
+// The USB devices there are, to tell when one is plugged in or pulled out
+QString usbDevices()
+{
+    return QDir(QStringLiteral("/sys/bus/usb/devices"))
+        .entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)
+        .join(QLatin1Char(' '));
 }
 
 } // namespace
@@ -71,7 +82,16 @@ Radio::Radio(QObject *parent)
     });
     m_retry.setSingleShot(true);
     m_retry.setInterval(2000);
-    connect(&m_retry, &QTimer::timeout, this, &Radio::start);
+    connect(&m_retry, &QTimer::timeout, this, [this] {
+        // Each try starts the helper and a player, and PipeWire links them up.
+        // With no dongle, try again when a USB device comes or goes, or now
+        // and then in case that was missed.
+        if (!m_tunerFound && usbDevices() == m_usbSeen && m_sinceTry.elapsed() < kNoTunerRetryMs) {
+            m_retry.start();
+            return;
+        }
+        start();
+    });
     m_saveDelay.setSingleShot(true);
     m_saveDelay.setInterval(2000);
     connect(&m_saveDelay, &QTimer::timeout, this, &Radio::save);
@@ -210,8 +230,11 @@ void Radio::start()
         m_helperHz = 0;
         // 2 is no dongle. Otherwise it was the sound that stopped: PipeWire
         // starts after the HMI, and restarts on a deploy.
-        if (code == 2)
+        if (code == 2) {
             m_tunerFound = false;
+            m_usbSeen = usbDevices();
+            m_sinceTry.start();
+        }
         updateHeld();
         emit stateChanged();
         if (m_active)

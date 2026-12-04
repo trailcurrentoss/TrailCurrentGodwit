@@ -3,8 +3,10 @@
 #
 #   scripts/setup.sh --board BOARD [AGL features...]
 #
-# BOARD is a folder in boards/ (dragon-q6a, rpi-cm5, rpi5-dsi). Its board.env
-# names the Yocto machine, the board's layer and the default AGL features.
+# BOARD is a folder in boards/ with a board.env (dragon-q6a, rpi-cm5, rpi5-dsi,
+# recomputer-rk3588, recomputer-rk3576). Its board.env names the Yocto
+# machine, the board's layer and the default AGL features. Boards can share
+# one layer (both reComputers use boards/recomputer-rk).
 # Every board shares one AGL checkout (agl/) and gets its own build directory,
 # agl/build-<machine>, or agl/build-<BUILD_NAME> when board.env sets one
 # (two boards on the same machine, such as rpi-cm5 and rpi5-dsi).
@@ -28,7 +30,7 @@ set -euo pipefail
 TOP=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ENV_FILE=$TOP/scripts/dev.env
 
-boards() { (cd "$TOP/boards" && ls -d */ | tr -d /); }
+boards() { (cd "$TOP/boards" && for b in */board.env; do echo "${b%/board.env}"; done); }
 usage() {
     sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
     echo
@@ -102,9 +104,11 @@ fi
 
 # Every board's layer is linked, so their build directories can sit side by
 # side in one checkout. meta-godwit finds the HMI source through its link.
+# The link is named after the layer folder, so a shared layer
+# (BSP_LAYER=../recomputer-rk/meta-recomputer-rk) is linked once.
 for env in "$TOP"/boards/*/board.env; do
     layer=$(sed -n 's/^BSP_LAYER=//p' "$env")
-    ln -sfn "$(dirname "$env")/$layer" "$AGL_DIR/$layer"
+    ln -sfn "$(cd "$(dirname "$env")/$layer" && pwd)" "$AGL_DIR/$(basename "$layer")"
 done
 ln -sfn "$TOP/meta-godwit" "$AGL_DIR/meta-godwit"
 

@@ -16,6 +16,7 @@ SRC_URI = "file://hmi \
            file://LICENSE \
            file://godwit-hmi.service \
            file://godwit-kms.json \
+           file://godwit-kms-config \
            file://godwit-hmi-dbus.conf \
            file://godwit-obexd.service \
            file://70-godwit-dials.rules \
@@ -49,6 +50,9 @@ do_install:append() {
     install -Dm 0644 ${UNPACKDIR}/godwit-hmi.service ${D}${systemd_system_unitdir}/godwit-hmi.service
     # The display mode eglfs drives, in place of the EDID's preferred one
     install -Dm 0644 ${UNPACKDIR}/godwit-kms.json ${D}${sysconfdir}/godwit/kms.json
+    # Finds the DRM card with the display, for boards whose GPU and display
+    # are separate cards; their layers start it from a godwit-hmi drop-in
+    install -Dm 0755 ${UNPACKDIR}/godwit-kms-config ${D}${libexecdir}/godwit-kms-config
     install -Dm 0644 ${UNPACKDIR}/godwit-obexd.service ${D}${systemd_system_unitdir}/godwit-obexd.service
     # The encoder modules' hidraw nodes, for the godwit user
     install -Dm 0644 ${UNPACKDIR}/70-godwit-dials.rules ${D}${sysconfdir}/udev/rules.d/70-godwit-dials.rules
@@ -66,7 +70,7 @@ do_install:append() {
     install -d -m 0750 -o godwit -g godwit ${D}/data/media ${D}/data/media/photos ${D}/data/media/videos ${D}/data/media/music ${D}/data/media/trails
 }
 
-FILES:${PN} += "${datadir}/dbus-1 ${datadir}/polkit-1 /data/media ${systemd_system_unitdir}/godwit-clear-logs.service ${systemd_system_unitdir}/godwit-restart.service"
+FILES:${PN} += "${libexecdir}/godwit-kms-config ${datadir}/dbus-1 ${datadir}/polkit-1 /data/media ${systemd_system_unitdir}/godwit-clear-logs.service ${systemd_system_unitdir}/godwit-restart.service"
 
 RDEPENDS:${PN} = " \
     qtbase-plugins \

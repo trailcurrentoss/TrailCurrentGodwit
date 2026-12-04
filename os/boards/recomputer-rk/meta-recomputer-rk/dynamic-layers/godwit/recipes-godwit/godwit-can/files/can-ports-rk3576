@@ -1,0 +1,6 @@
+# CAN ports by controller, read by godwit-can-apply: "<port> <device> <name>".
+# The RK3576's own CAN FD controllers on the 40-pin header, through an
+# external 3.3 V transceiver: CAN0 on pins 11/13, CAN1 on pins 38/40.
+# A port keeps its number and name even if the other controller does not start.
+1 2ac00000.can CAN_0
+2 2ac10000.can CAN_1

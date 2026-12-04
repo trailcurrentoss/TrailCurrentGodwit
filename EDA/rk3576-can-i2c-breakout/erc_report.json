@@ -1,0 +1,14 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-04T05:56:32-0600",
+    "kicad_version": "9.0.7",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/d7743880-25ad-493a-9036-5e7f7be74614",
+            "violations": []
+        }
+    ],
+    "source": "rk3576-can-i2c-breakout.kicad_sch"
+}

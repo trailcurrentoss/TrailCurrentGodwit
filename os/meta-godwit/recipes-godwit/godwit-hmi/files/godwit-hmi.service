@@ -15,6 +15,10 @@ StartLimitIntervalSec=0
 Type=simple
 User=godwit
 Group=godwit
+# Ahead of background work (search, maps, media scans) for the CPU, so knob
+# turns and volume changes are handled at once on a busy board. PipeWire
+# runs at -11; the helpers the HMI starts (wpctl, the wake word) inherit this.
+Nice=-5
 Environment=LANG=C.UTF-8
 Environment=QT_QPA_PLATFORM=eglfs
 Environment=QT_QPA_EGLFS_INTEGRATION=eglfs_kms

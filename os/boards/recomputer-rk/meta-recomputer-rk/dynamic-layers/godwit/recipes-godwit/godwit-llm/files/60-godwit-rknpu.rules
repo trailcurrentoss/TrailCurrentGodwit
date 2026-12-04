@@ -1,0 +1,6 @@
+# Rockchip's runtime finds the NPU by opening each /dev/dri/card* node and
+# asking its driver's name, so it needs the NPU's card node, not only its
+# render node. Card nodes belong to video, which would also open the display;
+# hand just the NPU's to render, the group godwit-llm runs in. The alias lets
+# godwit-llm.service wait until this has been applied.
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", DRIVERS=="RKNPU", GROUP="render", MODE="0660", TAG+="systemd", ENV{SYSTEMD_ALIAS}="/dev/godwit-npu"
