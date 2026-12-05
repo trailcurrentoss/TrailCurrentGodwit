@@ -137,8 +137,9 @@ rebuild it from the sheet.
   panel:
   - `dsi_t`: glass front to PCB back (6 mm). It sets the clamp thickness,
     `bez_d − face_t − dsi_t`, which must stay above about 2.5 mm.
-  - `dsi_nut_h`: corner nut height (3 mm). The nuts must not stand past the
-    clamp's back face.
+  - `dsi_nut_h`: corner post height (3.7 mm, from a video, so caliper it).
+    The posts must not stand past the clamp's back face: at 3.7 mm the two
+    bottom posts reach 0.7 mm into the chassis flange.
   - `dsi_act_dx`, `dsi_act_dz`: the active-area offset (−1.5, +2.3), taken
     from the product photo. Half the difference between the right and left
     borders, and between the bottom and top borders. The 1 mm window margin
@@ -146,7 +147,31 @@ rebuild it from the sheet.
   - The backlight button's position along the top edge (`dsi_btn_x`).
 
   Measured on a print (4 Dec 2026): the corner standoffs are 5.5 mm across
-  (`dsi_nut_od`), so the clamp's holes are 6 mm (`dsi_nut_d`). The backlight
+  (`dsi_nut_od`), so the clamp's holes are 6 mm (`dsi_nut_d`).
+
+  The four corner posts are **not** the 154.89 × 91.92 mm rectangle on
+  Elecrow's drawing; a clamp built to it did not fit. Each post's centre was
+  measured from its two nearest board edges, from a slow-motion video of a
+  real panel with the camera's angle and the posts' height taken out.
+  A clamp printed to that measurement was then filmed on the panel: the
+  top-left, top-right and bottom-left posts came through their holes, so
+  those three are right to within the hole clearance (±0.25 mm). The
+  bottom-right post did not; the clamp rode on it. It sits 1.1 mm further
+  out and 0.75 mm lower than first measured (±0.25 mm), and the value below
+  is the corrected one. That makes the bottom pair about 0.2 mm wider than
+  the top pair. Seen from the back with the backlight switch top-left:
+
+  | Post (back view) | From its side edge | From its top or bottom edge | Sheet |
+  |---|---|---|---|
+  | Top left | 4.97 mm | 5.04 mm | `dsi_pTL_s`, `dsi_pTL_e` |
+  | Top right | 4.90 mm | 5.47 mm | `dsi_pTR_s`, `dsi_pTR_e` |
+  | Bottom left | 5.59 mm | 4.21 mm | `dsi_pBL_s`, `dsi_pBL_e` |
+  | Bottom right | 4.09 mm | 3.88 mm | `dsi_pBR_s`, `dsi_pBR_e` |
+
+  The clamp's holes and the panel envelope use these. `dsi_nut_px` and
+  `dsi_nut_pz` keep the drawing's figures for reference only.
+
+  The backlight
   switch sits on the panel's top edge: the clamp's notch and the bezel's
   locating rib are open right through the top over it (`dsi_btn_w` wide).
   The notch reaches `dsi_btn_d` (7.5 mm) below the PCB edge; the first print,

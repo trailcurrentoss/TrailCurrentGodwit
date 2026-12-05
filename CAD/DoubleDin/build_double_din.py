@@ -225,7 +225,7 @@ PARAMS = [
     ("dsi_w", "164.9 mm", "panel outline width (Elecrow drawing)"),
     ("dsi_h", "102 mm", "panel outline height (Elecrow drawing)"),
     ("dsi_t", "6 mm", "ESTIMATE, caliper it: glass front to PCB back"),
-    ("dsi_nut_h", "3 mm", "ESTIMATE, caliper it: brass corner nut height above the PCB"),
+    ("dsi_nut_h", "3.7 mm", "corner post height above the PCB back (measured from a video of the panel)"),
     ("dsi_act_w", "153.84 mm", "active area width (Elecrow spec)"),
     ("dsi_act_h", "85.63 mm", "active area height (Elecrow spec)"),
     ("dsi_act_dx", "-1.5 mm", "ESTIMATE from the front photo: active-area centre from outline centre, front view, + right (the right border is wider)"),
@@ -239,8 +239,8 @@ PARAMS = [
     ("dsi_ring_h", "=dsi_h / 2 + dsi_clr + dsi_rib_t", "clamp ring outer half-height"),
     ("dsi_clamp_t", "=bez_d - face_t - dsi_t", "clamp ring thickness: it ends flush with the bezel back"),
     ("dsi_band", "8.5 mm", "clamp ring band over the PCB edge"),
-    ("dsi_nut_px", "154.89 mm", "corner nut pitch X (Elecrow drawing)"),
-    ("dsi_nut_pz", "91.92 mm", "corner nut pitch Z (Elecrow drawing)"),
+    ("dsi_nut_px", "154.89 mm", "corner post pitch X on Elecrow's drawing; reference only, the clamp uses the measured dsi_p* positions"),
+    ("dsi_nut_pz", "91.92 mm", "corner post pitch Z on Elecrow's drawing; reference only, the clamp uses the measured dsi_p* positions"),
     ("dsi_nut_d", "=dsi_nut_od + 0.5 mm", "clamp hole round each corner standoff (the standoffs locate the panel)"),
     ("dsi_fpc_w", "136 mm", "relief along the bottom edge, where the LCD and touch FPCs wrap round"),
     ("dsi_fpc_d", "1.5 mm", "clamp relief depth over the FPCs"),
@@ -258,6 +258,17 @@ PARAMS = [
     ("dsi_cb_h", "1.8 mm", "counterbore depth"),
     ("dsi_nut_od", "5.5 mm", "corner standoff diameter (measured)"),
     ("dsi_btn_d", "7.5 mm", "button notch depth below the PCB top edge (a print showed at least 1 mm spare under the switch)"),
+    # The four corner posts are not the rectangle the drawing shows. Measured
+    # on a real panel, each post's centre from its two nearest board edges,
+    # named as seen from the BACK with the backlight switch top-left.
+    ("dsi_pTL_s", "4.97 mm", "measured: back-view top-left post centre from the left edge"),
+    ("dsi_pTL_e", "5.04 mm", "measured: back-view top-left post centre from the top edge"),
+    ("dsi_pTR_s", "4.90 mm", "measured: back-view top-right post centre from the right edge"),
+    ("dsi_pTR_e", "5.47 mm", "measured: back-view top-right post centre from the top edge"),
+    ("dsi_pBL_s", "5.59 mm", "measured: back-view bottom-left post centre from the left edge"),
+    ("dsi_pBL_e", "4.21 mm", "measured: back-view bottom-left post centre from the bottom edge"),
+    ("dsi_pBR_s", "4.09 mm", "measured: back-view bottom-right post centre from the right edge (corrected from a fit test of the clamp)"),
+    ("dsi_pBR_e", "3.88 mm", "measured: back-view bottom-right post centre from the bottom edge (corrected from a fit test of the clamp)"),
 ]
 
 # Every printed part is black ABS. The trays are meant to be milled from
@@ -489,6 +500,16 @@ def _dsi_side(sx, sz):
             "%sDesign.dsi_ear_z" % ("" if sz > 0 else "-"))
 
 
+def _dsi_posts():
+    """The four corner post centres in the model's front view, from the
+    measured back-view positions: the back view's left edge is the front's
+    right, so back-left posts land at +X."""
+    return [("Design.dsi_x + Design.dsi_w / 2 - Design.dsi_pTL_s", "Design.dsi_z + Design.dsi_h / 2 - Design.dsi_pTL_e"),
+            ("Design.dsi_x - Design.dsi_w / 2 + Design.dsi_pTR_s", "Design.dsi_z + Design.dsi_h / 2 - Design.dsi_pTR_e"),
+            ("Design.dsi_x + Design.dsi_w / 2 - Design.dsi_pBL_s", "Design.dsi_z - Design.dsi_h / 2 + Design.dsi_pBL_e"),
+            ("Design.dsi_x - Design.dsi_w / 2 + Design.dsi_pBR_s", "Design.dsi_z - Design.dsi_h / 2 + Design.dsi_pBR_e")]
+
+
 def _dsi_ears():
     pts = [_dsi_side(sx, sz) for sx, sz in [(1, 1), (-1, 1), (1, -1), (-1, -1)]]
     pts += [("Design.dsi_eart_x", "Design.dsi_eart_z"), ("-Design.dsi_eart_x", "Design.dsi_eart_z")]
@@ -582,11 +603,10 @@ def build_clamp_dsi(doc):
     rect_c(sk, "open", "Design.dsi_x", "Design.dsi_z", "Design.dsi_w - 2 * Design.dsi_band",
            "Design.dsi_h - 2 * Design.dsi_band")
     pocket(c, "Opening", sk, through=True, side="Symmetric")
-    # holes the brass corner nuts sit in
+    # holes the corner posts sit in, each where it was measured
     sk = sketch(c, "sk_NutHoles", "XZ_Plane", front)
-    for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
-        circle(sk, "nh%d" % i, "Design.dsi_x %s Design.dsi_nut_px / 2" % ("+" if sx > 0 else "-"),
-               "Design.dsi_z %s Design.dsi_nut_pz / 2" % ("+" if sz > 0 else "-"), "Design.dsi_nut_d")
+    for i, (x, z) in enumerate(_dsi_posts()):
+        circle(sk, "nh%d" % i, x, z, "Design.dsi_nut_d")
     pocket(c, "NutHoles", sk, through=True, side="Symmetric")
     # notch for the backlight button: from dsi_btn_d below the PCB's top edge
     # out through the ring's top edge, so nothing closes over the switch
@@ -619,7 +639,7 @@ def add_dsi_variant(doc):
     g = _group(doc, "Variant_DSI", "Variant_DSI")
     for o in list(g.Group):
         if o.Name not in ("BezelDSI", "ClampDSI"):
-            doc.removeObject(o.Name)
+            _remove_tree(doc, o)
     for name in ("BezelDSI", "ClampDSI"):
         b = doc.getObject(name)
         if b is not None and b not in g.Group:
@@ -627,11 +647,10 @@ def add_dsi_variant(doc):
     e = lambda x: ev(doc, x)
     face_t, t, nut_h = e("Design.face_t"), e("Design.dsi_t"), e("Design.dsi_nut_h")
     w, h, x0, z0 = e("Design.dsi_w"), e("Design.dsi_h"), e("Design.dsi_x"), e("Design.dsi_z")
-    # envelope: outline slab plus the corner nuts (fit check only)
+    # envelope: outline slab plus the corner posts (fit check only)
     shp = Part.makeBox(w, t, h, V(x0 - w / 2, face_t, z0 - h / 2))
-    px, pz = e("Design.dsi_nut_px") / 2, e("Design.dsi_nut_pz") / 2
-    for sx, sz in [(1, 1), (-1, 1), (1, -1), (-1, -1)]:
-        shp = shp.fuse(Part.makeCylinder(e("Design.dsi_nut_od") / 2, nut_h, V(x0 + sx * px, face_t + t, z0 + sz * pz), V(0, 1, 0)))
+    for x, z in _dsi_posts():
+        shp = shp.fuse(Part.makeCylinder(e("Design.dsi_nut_od") / 2, nut_h, V(e(x), face_t + t, e(z)), V(0, 1, 0)))
     ref = doc.addObject("Part::Feature", "Ref_DSI7")
     ref.Label = "Ref_DSI7 (Elecrow 7in DSI envelope)"
     ref.Shape = shp.removeSplitter()
@@ -1042,11 +1061,21 @@ def _group(doc, name, parent="Hardware"):
     return g
 
 
+def _remove_tree(doc, o):
+    """Remove an object and, if it is a group, everything in it: removing a
+    group alone leaves its children behind as orphans."""
+    if o.TypeId in ("App::DocumentObjectGroup", "App::Part"):
+        for c in list(o.Group):
+            _remove_tree(doc, c)
+    if doc.getObject(o.Name) is not None:
+        doc.removeObject(o.Name)
+
+
 def _clear_group(doc, name):
     g = doc.getObject(name)
     if g is not None:
         for o in list(g.Group):
-            doc.removeObject(o.Name)
+            _remove_tree(doc, o)
     return _group(doc, name)
 
 

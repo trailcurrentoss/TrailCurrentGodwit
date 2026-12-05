@@ -72,7 +72,7 @@ TrailCurrent earns a small commission, at no extra cost to you):
 
 | | reComputer RK3588 | reComputer RK3576 |
 |---|---|---|
-| Screen | HDMI. The 7" DSI screen is not set up yet (see [Not done yet](#not-done-yet)). | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen-rk3576). |
+| Screen | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). |
 | Graphics driver | panthor, with Mesa's panfrost driver | panfrost |
 | Language model | Qwen3 1.7B on the NPU, all 3 NPU cores | Qwen3 1.7B on the NPU, both NPU cores |
 | CAN bus | None yet. The 40-pin header has no CAN pins; a CAN HAT is planned. | Two CAN FD ports on the 40-pin header (pins 11/13 and 38/40). Each needs a 3.3 V CAN transceiver; [`EDA/rk3576-can-i2c-breakout`](../../../EDA/rk3576-can-i2c-breakout/) has both, plus I2C connectors for the GPS and IMU. |
@@ -89,7 +89,7 @@ TrailCurrent earns a small commission, at no extra cost to you):
 - An M.2 2280 NVMe drive (not SATA) and a USB NVMe enclosure, to write the
   drive from the build computer.
 - A 9–19 V DC supply. The 12 V adapter in the box is fine on the bench.
-- A screen: HDMI, or on the RK3576 the 7" DSI touch screen. Touch and the
+- A screen: HDMI, or the 7" DSI touch screen. Touch and the
   USB dials control the HMI, as on the other boards.
 - An Ethernet cable to the network, for SSH.
 
@@ -172,21 +172,22 @@ confirmed so far.
 | What | How to check | Status |
 |---|---|---|
 | The box starts Godwit from the NVMe drive | It reaches the HMI | Works on both (3 Dec 2026) |
-| Graphics | `cat /sys/kernel/debug/dri/*/name` lists panthor (RK3588) or panfrost (RK3576), and the HMI draws smoothly | Works on the RK3576 (panfrost). RK3588 to check. |
-| NPU driver | `cat /sys/kernel/debug/rknpu/version` shows 0.9.8 | Works on the RK3576. RK3588 to check. |
-| Language model | `curl 127.0.0.1:11434/` answers with `"runtime": "rkllm"`. A spoken request gets an answer in a few seconds, and `cat /sys/kernel/debug/rknpu/load` shows the NPU busy while the processor stays mostly idle. | Works on the RK3576 (4 Dec 2026): the model loads onto the NPU in under 3 s, and a typed test question was answered in 2.5 s with both NPU cores busy. A spoken request waits on the microphone (see Audio routing). RK3588 to check. |
+| Graphics | `cat /sys/kernel/debug/dri/*/name` lists panthor (RK3588) or panfrost (RK3576), and the HMI draws smoothly | Works on both (RK3588 4 Dec 2026: panthor, with the HMI drawn through Mesa panfrost on the Mali-G610). |
+| NPU driver | `cat /sys/kernel/debug/rknpu/version` shows 0.9.8 | Works on both |
+| Language model | `curl 127.0.0.1:11434/` answers with `"runtime": "rkllm"`. A spoken request gets an answer in a few seconds, and `cat /sys/kernel/debug/rknpu/load` shows the NPU busy while the processor stays mostly idle. | Works on the RK3576 (4 Dec 2026): the model loads onto the NPU in under 3 s, and a typed test question was answered in 2.5 s with both NPU cores busy. On the RK3588 (4 Dec 2026) it loads in under 5 s and answered a typed test question in 2.8 s, with all three NPU cores busy. A spoken request waits on the microphone (see Audio routing). |
 | GPS | `i2cdetect -y 3` shows the receiver at 0x20, and `/dev/gnss-i2c` exists | To check |
 | Audio | The ES8311 card appears in `wpctl status`; then a rule makes it the default speaker and mic | To check |
 | Bluetooth | `aic8800-bt.service` is running and `hci0` exists | To check |
 | Clock | `/dev/rtc0` is the PCF8563 and keeps time with the power off | To check |
 | CAN (RK3576) | Both ports show in Settings › CAN with a transceiver fitted | To check |
-| DSI screen and touch (RK3576) | `cat /sys/class/drm/card0-DSI-1/status` says `connected`, and `/proc/bus/input/devices` lists `generic ft5x06` | Works (3 Dec 2026): picture at 800 × 480, taps, swipes, and pinch-zoom on the map |
+| DSI screen and touch | `cat /sys/class/drm/card0-DSI-1/status` says `connected`, and `/proc/bus/input/devices` lists `generic ft5x06` | Works on both: picture at 800 × 480 and touch (RK3576 3 Dec 2026, RK3588 4 Dec 2026), and pinch-zoom on the map |
 
-## The DSI touch screen (RK3576)
+## The DSI touch screen
 
-The RK3576 drives a 7" 800 × 480 DSI touch screen made like the original
+Both boxes drive a 7" 800 × 480 DSI touch screen made like the original
 Raspberry Pi Touch Display, such as Elecrow's. It plugs into the box's 22-pin
-DSI connector with a ribbon cable and gets its power the same way.
+DSI connector with a ribbon cable and gets its power the same way. Each box has
+one DSI connector; the other ribbon connectors are CSI camera inputs.
 
 Seeed's own screen support is for the newer Raspberry Pi Touch Display 2,
 which works differently, so Godwit has its own:
@@ -199,15 +200,25 @@ which works differently, so Godwit has its own:
   ribbon cable carries no "screen touched" signal, so the box asks the
   controller 60 times a second. Several fingers at once work.
 
-The `recomputer-dsi-7inch` feature turns this on. It is in the RK3576's
-default features (`boards/recomputer-rk3576/board.env`).
+The two boxes wire the connector differently, so each has its own device tree
+file:
+
+| | RK3588 | RK3576 |
+|---|---|---|
+| File | `rk3588-recomputer-dsi-7inch.dtsi` | `rk3576-recomputer-dsi-7inch.dtsi` |
+| DSI | DSI0, through MIPI DC-PHY0, fed by video port 3 | DSI, fed by video port 2 |
+| I2C | I2C4 (pins M1), shared with the box's EEPROM at 0x57 | I2C0 (pins M1) |
+
+The `recomputer-dsi-7inch` feature turns this on. It is in both boxes' default
+features (`boards/recomputer-rk3588/board.env` and
+`boards/recomputer-rk3576/board.env`).
 
 **Use it only with the screen connected.** With the feature on and no screen
 plugged in, the display system waits for the screen and HDMI does not come on
 either. For a box that only uses HDMI, build without the feature:
 
 ```sh
-scripts/setup.sh --board recomputer-rk3576 agl-demo agl-devel godwit
+scripts/setup.sh --board recomputer-rk3576 agl-demo agl-devel godwit   # or recomputer-rk3588
 ```
 
 ## The models on these boards
@@ -332,7 +343,7 @@ On the box the file is `/usr/share/godwit/llm/model.rkllm`.
 | Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` from `files/wic`) and the system on partition 2. The first 16 MB stay empty. |
 | Graphics | Mesa with panfrost (`mesa.bbappend`). Panthor's firmware comes from `linux-firmware-mali-csffw-arch108`. |
 | Screen | `godwit-kms-config` (in meta-godwit) points the HMI at the card the screen is on. On these boxes the graphics chip is a separate card. |
-| DSI screen | The `recomputer-dsi-7inch` feature adds `rk3576-recomputer-dsi-7inch.dtsi` to the RK3576's device tree. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. |
+| DSI screen | The `recomputer-dsi-7inch` feature adds `<soc>-recomputer-dsi-7inch.dtsi` to the box's device tree. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. |
 | Wi-Fi and Bluetooth | AIC8800D80 recipes copied from Seeed's layer. `aic8800-bt.service` attaches Bluetooth. |
 | GPS | A udev rule makes `/dev/gnss-i2c` for the receiver on I2C3. |
 | CAN | On the RK3576, the chip's own CAN FD controllers, named for Settings › CAN by `can-ports-rk3576`. |
@@ -344,9 +355,6 @@ On the box the file is `/usr/share/godwit/llm/model.rkllm`.
 - **CAN on the RK3588.** Its 40-pin header has no CAN pins. The plan is the
   Waveshare 2-CH CAN FD HAT on SPI. Its device tree waits until the header's
   pins are checked on the box.
-- **The Elecrow 7" DSI screen on the RK3588.** It works on the RK3576. The
-  RK3588 needs its own version of the device tree, because its DSI connector
-  is wired to different pins. Use HDMI until then.
 - **Screen brightness.** The DSI screen's driver turns the backlight fully on
   and offers no way to dim it yet.
 - **Audio routing.** The ES8311 sound card's names have to be read off a

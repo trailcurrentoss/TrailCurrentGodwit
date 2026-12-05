@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * A 7" 800x480 DSI touch panel that works like the original Raspberry Pi
+ * Touch Display (such as Elecrow's), on the reComputer RK3588's 22-pin DSI
+ * connector. Added to Godwit's device tree by the recomputer-dsi-7inch
+ * feature.
+ *
+ * The connector is wired to DSI0 (through MIPI DC-PHY0) and I2C4 (pins M1),
+ * as in Seeed's recomputer-rk3588-devkit-raspi-7inch-touchscreen overlay,
+ * which is written for the 720x1280 Touch Display 2 instead. I2C4 also
+ * carries the board's EEPROM at 0x57. The panel adds:
+ *   0x45  the panel's microcontroller: power, reset and backlight. The
+ *         raspberrypi,7inch-touchscreen-panel driver talks to it and sets up
+ *         the TC358762 DSI-to-parallel bridge over DSI.
+ *   0x38  the FT5x06 touch controller. The connector has no touch interrupt
+ *         line, so edt-ft5x06 polls it (Raspberry Pi's patch, in
+ *         0001-input-edt-ft5x06-poll-without-an-interrupt.patch). Settings
+ *         as in Raspberry Pi's vc4-kms-dsi-7inch overlay.
+ * Radxa drives this panel the same way on their RK3588 boards with this
+ * kernel (overlay radxa-cm5-io-raspi-7inch-touchscreen).
+ *
+ * With this in the device tree and no panel connected, the display driver
+ * keeps waiting for the panel and HDMI stays dark as well.
+ */
+
+&i2c4 {
+	status = "okay";
+
+	dsi_7inch_panel: panel@45 {
+		compatible = "raspberrypi,7inch-touchscreen-panel";
+		reg = <0x45>;
+
+		port {
+			dsi_7inch_panel_in: endpoint {
+				remote-endpoint = <&dsi0_out_7inch_panel>;
+			};
+		};
+	};
+
+	touchscreen@38 {
+		compatible = "edt,edt-ft5506";
+		reg = <0x38>;
+		touchscreen-size-x = <800>;
+		touchscreen-size-y = <480>;
+		touchscreen-inverted-x;
+		touchscreen-inverted-y;
+	};
+};
+
+&dsi0 {
+	status = "okay";
+	/* The TC358762 bridge takes one lane; the rate Radxa uses for this panel */
+	rockchip,lane-rate = <696>;
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@1 {
+			reg = <1>;
+
+			dsi0_out_7inch_panel: endpoint {
+				remote-endpoint = <&dsi_7inch_panel_in>;
+			};
+		};
+	};
+};
+
+/* DSI0's PHY. In this kernel the mipi_dcphy0 label (used by Seeed's overlay)
+ * is a dummy node; the PHY itself is mipidcphy0. */
+&mipidcphy0 {
+	status = "okay";
+};
+
+/* Video port 3 feeds DSI0; the HDMI and DP ports keep 0 to 2 */
+&dsi0_in_vp2 {
+	status = "disabled";
+};
+
+&dsi0_in_vp3 {
+	status = "okay";
+};
+
+&route_dsi0 {
+	status = "okay";
+	connect = <&vp3_out_dsi0>;
+};
