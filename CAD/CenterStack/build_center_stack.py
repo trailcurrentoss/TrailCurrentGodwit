@@ -4,7 +4,7 @@ A free-standing bench stand shaped like a car's centre stack. It has a
 double-DIN opening for the Godwit double-DIN enclosure (CAD/DoubleDin) and,
 below it, a climate-control opening for the two dials. The face leans back
 like a dash. Every part is a flat plywood panel cut on a CNC router with a
-1/4 in cutter, then glued.
+1/8 in cutter (Makera tool 4), then glued.
 
 Every dimension lives in the `Design` spreadsheet. Each sketch vertex is
 held by DistanceX/DistanceY constraints bound to the sheet, so changing the
@@ -12,8 +12,10 @@ thickness, tilt or sizes moves the joints with them. Segment COUNTS (how many
 fingers a joint has) are fixed in JOINTS below; change those and rebuild.
 
 Joinery
-    The sheet (about 5.2 mm) is thinner than the cutter (6.35 mm), so no slot
-    the width of the sheet can be cut. Two joint types avoid needing one:
+    The joints were drawn for a 1/4 in (6.35 mm) cutter, which is wider than
+    the sheet (about 5.2 mm), so no slot the width of the sheet could be cut.
+    Both stands are now cut with a 1/8 in bit and keep the same joints, which
+    it cuts as well. Two joint types avoid needing a sheet-width slot:
 
     Box joints   Every outer corner. The notches are open at the panel edge
                  and wider than the cutter. CAM adds dogbones to the inside
@@ -45,8 +47,8 @@ Variants
     dsi        GodwitCenterStackDSI.FCStd: a Waveshare 10.1-DSI-TOUCH-B panel
                screwed straight onto the fascia face, with the Pi on the
                back of the panel. No cage, no deck slots in the sides.
-               Cut with a 1/8 in cutter (TOOL_D), so the panel's M2.5
-               screw holes come out of the same job as everything else.
+               The 1/8 in cutter (TOOL_D) cuts the panel's M2.5 screw
+               holes in the same job as everything else.
     The base, top, rear brace and dial plates are the same in both.
 
 Run inside FreeCAD (stage by stage keeps each call short):
@@ -76,7 +78,7 @@ PARAMS_COMMON = [
     ("#", "Sheet stock", ""),
     ("thk", "5.2 mm", "MEASURED sheet thickness. ProWood 1/4 in sande is sold as 5.2 mm; caliper yours and set it"),
     ("fit", "0.2 mm", "box-joint clearance between neighbouring fingers"),
-    ("tool_d", "6.35 mm", "cutter diameter: 1/4 in O-flute (dsi: 1/8 in, see TOOL_D)"),
+    ("tool_d", "3.175 mm", "cutter diameter, set per variant in TOOL_D"),
     ("ws", "7 mm", "T-joint slot width; must exceed the cutter, so it exceeds the sheet (slots alternate sides)"),
     ("bear", "0.1 mm", "clearance on the slot wall a tab bears against"),
     ("#", "Stand", ""),
@@ -190,18 +192,25 @@ COLOURS = {
     "DialPlateWave": (0.30, 0.31, 0.33),
 }
 
-# Cutter per variant. The dsi stand is cut with one 1/8 in bit so its M2.5
-# holes need no second tool. Same row as the 1/4 in value: the sheet layout
-# (and so every alias) is identical in both variants.
+# Cutter per variant. Both stands use the same 1/8 in bit (the dsi stand needs
+# it for its M2.5 holes). One row in both: the sheet layout (and so every
+# alias) is identical in both variants.
 TOOL_D = {
-    "din": ("6.35 mm", "cutter diameter (1/4 in O-flute)"),
-    "dsi": ("3.175 mm", "cutter diameter (1/8 in O-flute: Makera tool 1, the 12 mm one)"),
+    "din": ("3.175 mm", "cutter diameter (1/8 in O-flute: Makera tool 4, the 25 mm one)"),
+    "dsi": ("3.175 mm", "cutter diameter (1/8 in O-flute: Makera tool 4, the 25 mm one)"),
 }
+
+# Per-variant values for rows every variant shares (the layout, and so every
+# alias, stays identical), as {alias: (value, note)}. Both stands are designed
+# for 1/4 in ply, so neither overrides anything today. A one-off build from
+# other stock goes here, never into PARAMS: caliper the stock first.
+OVERRIDES = {"din": {}, "dsi": {}}
 
 
 def _with_tool(params, variant):
     v, note = TOOL_D[variant]
-    return [(a, v, note) if a == "tool_d" else (a, x, n) for a, x, n in params]
+    over = dict(OVERRIDES[variant], tool_d=(v, note))
+    return [(a,) + over[a] if a in over else (a, x, n) for a, x, n in params]
 
 
 VARIANTS = {
@@ -437,8 +446,7 @@ def _stud_xy():
 
 # Pockets cut into a part's TOP face (the face that is up on the sheet):
 # part -> [(sketch, feature, circles [(x, y, d)], depth or None = through all)].
-# Through-all pockets are holes too small for the 1/4 in cutter; they come
-# AFTER every feature the 1/4 in job cuts (see build_cam CAM_SOURCE).
+# Through-all pockets are the panel's M2.5 holes (through the stud seats).
 def pockets(name):
     if name == "DialPlateWave":
         return [("sk_WaveRecess", "WaveRecess",

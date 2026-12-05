@@ -8,8 +8,8 @@ where a car's heater controls would be. The face leans back 15° like a dash.
 ![The stand with the double-DIN enclosure fitted](images/stand_iso.png)
 
 Every part is cut from **one ProWood ¼ in × 2 ft × 4 ft sande plywood
-panel** (sold as 5.2 mm thick). It uses a ¼ in single-flute O-flute on a
-LowRider V4, with a Makita RT0701C as the spindle. The parts fit together
+panel** (sold as 5.2 mm thick). It uses a ⅛ in single-flute O-flute (Makera
+tool 4, 3.175 × 25 mm) on a LowRider V4, with a Makita RT0701C as the spindle. The parts fit together
 with tabs and slots and are glued.
 
 There is also a **variant for the Waveshare 10.1" DSI panel**, which screws
@@ -23,12 +23,12 @@ straight onto the fascia instead of a double-DIN unit. See
 | `GodwitCenterStack.FCStd` | The model, the assembly with the enclosure fitted for checking, and the CAM job |
 | `build_center_stack.py` | Builds the parts and the assembly from the `Design` spreadsheet, and checks the fit |
 | `build_cam.py` | Builds the CAM job and the nest from the `CAM` spreadsheet, checks the toolpath and writes the G-code |
-| [`cam/CenterStack_sheet1__1of1_T1-1-4in-O-flute__MAKITA-dial2.nc`](cam/) | **The G-code.** GRBL, metric, the whole sheet in one file |
+| [`cam/CenterStack_sheet1__1of1_T4-Makera-1-8in-O-flute-25mm__MAKITA-dial2.nc`](cam/) | **The G-code.** GRBL, metric, the whole sheet in one file |
 | `cam/CenterStack_sheet1_nest.dxf` | The same nest as a 1:1 DXF, for other CAM software such as Estlcam. Layers: `CUT`, `RECESS`, `SHEET` |
 | `cam/nest.svg` | Where each part lies on the sheet |
 | `../exports/Godwit_CenterStack.step` | The assembled stand, without the enclosure |
 | `GodwitCenterStackDSI.FCStd` | The Waveshare 10.1" panel variant: model, assembly with the panel and a Pi 5 envelope fitted, and its CAM job |
-| [`cam/CenterStackDSI_sheet1__1of1_T1-Makera-1-8in-O-flute-12mm__MAKITA-dial2.nc`](cam/) | **Panel variant:** the whole sheet with one ⅛ in O-flute, screw holes included |
+| [`cam/CenterStackDSI_sheet1__1of1_T4-Makera-1-8in-O-flute-25mm__MAKITA-dial2.nc`](cam/) | **Panel variant:** the whole sheet with the same ⅛ in O-flute, screw holes included |
 | `cam/CenterStackDSI_sheet1_nest.dxf`, `cam/nest_dsi.svg` | Its nest, as for the double-DIN stand |
 | `../exports/Godwit_CenterStack_DSI.step` | The panel variant assembled, without the panel |
 
@@ -62,10 +62,11 @@ The decks and cheeks form a plywood double-DIN cage. It holds the chassis
 with 0.5 mm clearance all round. The chassis is held the way it would be in
 a car: by screws through the cage into its side bracket holes.
 
-## How the joints work with a ¼ in cutter
+## How the joints work
 
-The sheet is about 5.2 mm thick, but a ¼ in cutter can't make a slot
-narrower than 6.35 mm. So no slot is cut to the sheet thickness:
+The joints were drawn for a ¼ in cutter, which can't make a slot narrower
+than 6.35 mm in a sheet about 5.2 mm thick. So no slot is cut to the sheet
+thickness. The ⅛ in bit both stands are now cut with makes the same joints:
 
 - **Corners are box joints.** The notches open onto the panel edge and are
   much wider than the cutter. The CAM adds a dogbone at every inside corner,
@@ -88,18 +89,23 @@ finish 0.2 mm below the surface, and at 5.0 mm the cage slots have
 
 | Setting | Value |
 |---|---|
-| Tool | ¼ in single-flute O-flute, ¼ in shank |
+| Tool | Makera ⅛ in single-flute O-flute **3.175 × 25 mm** (Essential Milling Bit Set) |
+| FreeCAD tool | Tool 4 in the `Makera Essential Milling Bit Set` library: 25 mm cutting edge, carbide. Its 50 mm overall length is the library's assumption; Makera publishes none. |
+| Collet | ⅛ in, gripping the **shank only**: about **27 mm** of bit showing. Never grip the flutes. |
 | Makita RT0701C dial | **2** (12,000 rpm, tachometer-measured) |
-| Cutting feed | 3000 mm/min |
-| Plunge feed | 600 mm/min |
-| Chip load | 0.25 mm (0.010 in) per flute |
-| Depth | 6.2 mm through: the sheet, plus 0.5 mm into the spoilboard, plus 0.5 mm for bed variation. Three passes of 2.07 mm. |
-| Cutting time | About 17 minutes, plus rapids |
+| Cutting feed | 900 mm/min |
+| Plunge feed | 300 mm/min |
+| Chip load | 0.075 mm (0.003 in) per flute |
+| Depth | 6.2 mm through: the sheet, plus 0.5 mm into the spoilboard, plus 0.5 mm for bed variation. Six passes of 1.03 mm. |
+| Cutting time | About 110 minutes, plus rapids |
 
-The chip load is within the usual range for a ¼ in O-flute in plywood
-(about 0.18–0.30 mm). If the LowRider chatters, lower `CAM.feed_xy`
-rather than changing the dial: a higher dial speed with the same feed makes
-smaller chips and more heat.
+These are the settings this bit cut ½ in ply with on the LowRider. At
+27 mm stick-out a ⅛ in bit bends easily (bending grows with the cube of
+the overhang), so the passes stay light. If it chatters, lower
+`CAM.feed_xy` rather than changing the dial: a higher dial speed with the
+same feed makes smaller chips and more heat. Makera's 3.175 × 12 mm bit
+(tool 1) sticks out only about 14 mm and clears a 6.2 mm cut too; to use
+it, change `TOOLS` in `build_cam.py` and re-post.
 
 **Setting up:**
 
@@ -123,6 +129,14 @@ smaller chips and more heat.
 The file cuts in this order. First it pockets the two Waveshare knob
 recesses (2 mm deep). Then it cuts every hole, slot and opening while the
 parts are still held by the sheet around them. Last, it cuts the outlines.
+
+**The files run on FluidNC as posted.** FluidNC rejects any line longer
+than 127 characters, comments included, and a `(` inside a comment, and
+either stops the job at once with ALARM:17. `bc.post()` wraps the header
+comments at 120 characters and turns parentheses inside them into square
+brackets, then scans every line of the written file and refuses to finish
+if one breaks either rule. Post with `bc.post()`, and if you add header
+text, add it through `_comment()`.
 
 ## Assembly
 
@@ -183,12 +197,16 @@ cs.build_assembly(doc); cs.add_refs(doc); cs.tidy(doc)
 print(cs.check_fit(doc))      # no overlaps, every joint touching; din: 0.5 mm round the chassis, dsi: every clearance positive
 bc.build_sheet()              # the CHECKS rows must all read True
 bc.build_job()
-print(bc.check_all(), bc.check_edges())   # check_all includes the pocket checks
-print(bc.post())              # writes the G-code with the Makita dial in its name and header
+print(bc.check_all(), bc.check_edges())   # check_all includes the pocket and part-spacing checks
+print(bc.post())              # writes the G-code, one file per sheet, with the Makita dial in its name and header
 bc.nest_dxf(); bc.nest_svg(); cs.export_step(doc)
 ```
 
 Run them in that order. Each step is short, so FreeCAD stays responsive.
+**Caliper the sheet first** and set `Design.thk` from the reading: every
+joint and the cut depth follow it. For a one-off build from other stock,
+put the values in `OVERRIDES` in `build_center_stack.py`, not in the
+shared rows.
 Use `bc.post()` rather than the Post Process button. The button writes
 the same toolpath, but without the setup notes in the header.
 
@@ -217,11 +235,14 @@ In the toolpath:
 - The cutter centre passes within one radius of all 14,880 points sampled
   1 mm apart along every part edge, and nowhere else cuts into a part
   except the dogbones.
-- All 232 inside corners are cleared. The same check on the toolpath
-  without dogbones reports every one of them 1.315 mm short, which shows
-  the check works.
-- The G-code is metric. Every plunge runs at 600 mm/min, no rapid goes below
-  the sheet surface, and the deepest cut is −6.2 mm.
+- All 232 inside corners are cleared.
+- Every part is at least 8 mm from its neighbours, measured between the
+  real outlines, and every cut stays on the sheet.
+- The CAM tool carries the bit's real geometry (25 mm cutting edge), and
+  the cut depth is less than the cutting edge.
+- The G-code is metric. Every plunge runs at 300 mm/min, no rapid goes below
+  the sheet surface, and the deepest cut is −6.2 mm. No line is longer than
+  120 characters and no comment holds a parenthesis.
 
 **Not yet done:** none of this has been cut. Simulate the file first. Then
 cut one box-joint corner from scrap to check `fit` before you cut the
@@ -251,20 +272,18 @@ What changes from the double-DIN stand:
 ### Cutting it
 
 The whole stand is 8 parts from one 2 × 4 ft sheet, cut in **one file with
-one bit**. A ¼ in cutter can't make an M2.5 hole, so this variant is cut with
-a ⅛ in bit, which can cut everything else too.
+one bit**: the same ⅛ in bit as the double-DIN stand. A ¼ in cutter can't
+make an M2.5 hole.
 
 | | |
 |---|---|
-| Tool | Makera ⅛ in single-flute O-flute **for Metal, 3.175 × 12 mm** (Essential Milling Bit Set). It cuts plywood fine. |
-| FreeCAD tool | Tool 1 in the `Makera Essential Milling Bit Set` library |
-| Collet | ⅛ in, with about **14 mm** of bit showing: all 12 mm of flute and no more. Never grip the flutes. |
-| Why this bit | It's the short one. The 3.175 × 25 mm wood O-flute would stick out 25 mm or more to cut 6.2 mm deep. A bit bends with the cube of its overhang, so it would deflect about 7× as much at the same feed, and a ⅛ in bit that chatters snaps. |
+| Tool | Makera ⅛ in single-flute O-flute **3.175 × 25 mm**, tool 4, as in [Cutting it](#cutting-it) |
+| Collet | ⅛ in, gripping the **shank only**: about **27 mm** of bit showing |
 | Makita dial | **2** (12,000 rpm) |
-| Feed | 1200 mm/min, 300 mm/min plunge (0.10 mm chip load) |
-| Depth | 6.2 mm, as above, in four 1.55 mm passes. The 2 mm knob recesses take two passes. |
+| Feed | 900 mm/min, 300 mm/min plunge (0.075 mm chip load) |
+| Depth | 6.2 mm, as above, in six 1.03 mm passes. The 1 mm stud seats take one pass and the 2 mm knob recesses two. |
 | Screw holes | 3.4 mm, just bigger than the bit. The hole-and-slot pass cuts them, like any other hole. |
-| Time | about 38 minutes of cutting, against about 10 for the ¼ in double-DIN file. A ⅛ in bit takes shallower passes at a slower feed. |
+| Time | about 71 minutes of cutting |
 
 Set up the sheet as above (long side along Y, corner at X0 Y0, taped down,
 Z0 on the top of the sheet at its highest point), set dial 2, switch the
@@ -275,7 +294,8 @@ first, then the holes and openings, then the outlines.
 10 mm above the sheet) and watch the path. Then cut a dial plate from
 scrap at 70–80 % feed override and listen for chatter before you cut the
 sheet. A proper ⅛ in collet runs truer than a sleeve in the ¼ in collet,
-and runout loads a single-flute bit unevenly.
+and runout loads a single-flute bit unevenly. The same goes for the
+double-DIN file.
 
 ### The panel
 
@@ -341,11 +361,15 @@ In the toolpath:
   past a pocket's rim. A seat's floor is a ring round its screw hole,
   narrower than the bit, so the seat pass clears the whole Ø8 disc and the
   hole pass then cuts through the middle.
-- The G-code is metric and names only tool 1. Every downward move runs at
+- The parts are at least 8 mm apart, measured between their real
+  outlines, and every cut stays on the sheet.
+- The G-code is metric and names only tool 4. Every downward move runs at
   300 mm/min, no rapid goes below the sheet surface, and the cuts reach
-  −1, −2 and −6.2 mm.
+  −1, −2 and −6.2 mm. No line is longer than 120 characters and no comment
+  holds a parenthesis.
 
 **Not finished:** the Waveshare dial plate has no screw holes for the
 knob yet, and its cable hole sits under the knob although the knob's USB-C
 comes out of its side. The connector board's position and the Pi envelope
-are approximate (read off the drawing). Nothing has been cut yet.
+are approximate (read off the drawing). This 5.2 mm design has not been
+cut yet.
