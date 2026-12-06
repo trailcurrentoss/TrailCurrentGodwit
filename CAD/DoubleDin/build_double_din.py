@@ -20,14 +20,17 @@ Parts (one PartDesign Body each)
     Chassis    178 x 100 DIN sleeve with front flange, tray channels,
                M5 side-bracket pads, vents, rear-plate posts
     TrayLower  slotted deck on the floor (amplifier)
-    TrayUpper  slotted deck above the amplifier (SBC, buck converter)
+    TrayUpper  slotted deck above the amplifier (SBC, buck converter), with
+               wire notches in both long edges, front and rear
     Rail       slotted standoff rail; links of it sit on either tray
     RearPlate  Deutsch DTP4 (power), DTM8 (speakers), DTM6 (CAN) on a
-               shelf, USB-C x2, 3.5 mm mic jack, SMA x3, vents
+               shelf, 2 dual USB-A mounts, 3.5 mm mic jack, SMA x3, vents
     RearPlateAviation  variant plate: round aviation connectors instead of
                the Deutsch shelf (concept; hidden)
     BezelDSI   variant bezel for the Elecrow 7in 800x480 DSI panel: same
-               envelope and chassis screws (five of six), picture centred
+               outline and chassis screws (five of six), picture centred.
+               Deeper than Bezel (dsi_bez_d), growing forward: the panel is
+               taller than the DIN opening, so it sits wholly in the bezel
     ClampDSI   clamp ring behind the DSI panel's PCB, screwed to BezelDSI
                (hidden with BezelDSI; swap both in for the UC-595 bezel)
 
@@ -54,7 +57,8 @@ stalls):
     add_sbc(doc, q6a_step); add_buck(doc, buck_step)
     add_board_hardware(doc); add_panel_hardware(doc); add_rear_io(doc)
     add_deutsch(doc, deutsch_dir, plugin_dir); add_aviation(doc)
-    build_bezel_dsi(doc); build_clamp_dsi(doc); add_dsi_variant(doc); tidy(doc)
+    build_bezel_dsi(doc); build_clamp_dsi(doc); add_dsi_variant(doc)
+    add_recomputer(doc, recomputer_step); tidy(doc)
 
 add_sbc and add_buck import the STEP through the GUI to keep its colours,
 which takes about half a minute for the Q6A. q6a_step is Radxa's Dragon Q6A
@@ -63,7 +67,9 @@ library (modules/AmazonBuckConverters.step).
 
 Hardware (fit checks and renders, grouped under `Hardware`) needs the
 Fasteners workbench. `deutsch_dir` is TrailCurrentCommonCADFiles/Deutsch-CAD,
-which holds TE's receptacle and plug STEP files.
+which holds TE's receptacle and plug STEP files. `recomputer_step` is
+TrailCurrentCommonCADFiles/SeeedReComputerRK/SeeedReComputerRK3588_Envelope.step
+(or ..._RK3576_...: same outline, holes and heights).
 
 Deutsch housings come from the TrailCurrent FreeCAD Tools workbench
 (`deutsch_housing_geometry`), so `plugin_dir` is that workbench's folder.
@@ -162,13 +168,13 @@ PARAMS = [
     ("dtp4_x", "=dtm8_x + dtm8_w / 2 + h_gap + dtp4_w / 2", "power DTP04-4P centre X (BATT, GND, ACC, spare; 25 A per pin)"),
     ("dtm6_x", "=dtm8_x - dtm8_w / 2 - h_gap - dtm6_w / 2", "CAN DTM04-6P centre X (H, L, GND per bus)"),
     ("io_z", "26 mm", "row of panel-mount I/O, centre Z (the USB-A mounts' inner nuts clear the lid)"),
-    ("usba_d", "28.5 mm", "dual USB-A flush mount hole - PLACEHOLDER (1-1/8 in), set to the mount you buy"),
-    ("usba1_x", "-62 mm", "dual USB-A mount for the two dials, X"),
-    ("usba2_x", "-24 mm", "dual USB-A mount for general USB (cameras, drives), X"),
+    ("usba_d", "26.5 mm", "dual USB-A flush mount hole: 26 mm thread (calipered) + 0.5 mm clearance"),
+    ("usba1_x", "-59 mm", "dual USB-A mount for the two dials, X (its nut, turned any way, clears the rear-plate post by 3 mm)"),
+    ("usba2_x", "-19 mm", "dual USB-A mount for general USB (cameras, drives), X (40 mm pitch: 3 mm between the nuts, corners facing)"),
     ("jack_d", "6.2 mm", "3.5 mm panel jack (M6 thread) - mic in to the USB sound card"),
-    ("jack_x", "4 mm", "mic jack X"),
+    ("jack_x", "9 mm", "mic jack X"),
     ("sma_d", "6.5 mm", "SMA bulkhead hole (1/4-36)"),
-    ("sma_x0", "20 mm", "first SMA X"),
+    ("sma_x0", "24 mm", "first SMA X"),
     ("sma_p", "22 mm", "SMA pitch (GNSS, Wi-Fi/BT, FM/SDR)"),
     ("sma_n", "3", "SMA count"),
     ("rv_w", "4 mm", "rear vent slot width"),
@@ -224,8 +230,8 @@ PARAMS = [
     ("#", "Variant bezel: Elecrow 7in 800x480 DSI panel (DSI07419T), held by a rear clamp ring", ""),
     ("dsi_w", "164.9 mm", "panel outline width (Elecrow drawing)"),
     ("dsi_h", "102 mm", "panel outline height (Elecrow drawing)"),
-    ("dsi_t", "6 mm", "ESTIMATE, caliper it: glass front to PCB back"),
-    ("dsi_nut_h", "3.7 mm", "corner post height above the PCB back (measured from a video of the panel)"),
+    ("dsi_t", "9 mm", "calipered: glass front to PCB back, at the edge the clamp presses"),
+    ("dsi_nut_h", "4 mm", "corner post height above the PCB back (calipered: 13 mm from the glass front)"),
     ("dsi_act_w", "153.84 mm", "active area width (Elecrow spec)"),
     ("dsi_act_h", "85.63 mm", "active area height (Elecrow spec)"),
     ("dsi_act_dx", "-1.5 mm", "ESTIMATE from the front photo: active-area centre from outline centre, front view, + right (the right border is wider)"),
@@ -237,7 +243,7 @@ PARAMS = [
     ("dsi_rib_t", "1.6 mm", "locating rib thickness (rib runs face back to PCB back)"),
     ("dsi_ring", "=dsi_w / 2 + dsi_clr + dsi_rib_t", "clamp ring outer half-width"),
     ("dsi_ring_h", "=dsi_h / 2 + dsi_clr + dsi_rib_t", "clamp ring outer half-height"),
-    ("dsi_clamp_t", "=bez_d - face_t - dsi_t", "clamp ring thickness: it ends flush with the bezel back"),
+    ("dsi_clamp_t", "=dsi_nut_h + dsi_post_clr", "clamp ring thickness: the corner posts stop just inside its back face"),
     ("dsi_band", "8.5 mm", "clamp ring band over the PCB edge"),
     ("dsi_nut_px", "154.89 mm", "corner post pitch X on Elecrow's drawing; reference only, the clamp uses the measured dsi_p* positions"),
     ("dsi_nut_pz", "91.92 mm", "corner post pitch Z on Elecrow's drawing; reference only, the clamp uses the measured dsi_p* positions"),
@@ -269,6 +275,26 @@ PARAMS = [
     ("dsi_pBL_e", "4.21 mm", "measured: back-view bottom-left post centre from the bottom edge"),
     ("dsi_pBR_s", "4.09 mm", "measured: back-view bottom-right post centre from the right edge (corrected from a fit test of the clamp)"),
     ("dsi_pBR_e", "3.88 mm", "measured: back-view bottom-right post centre from the bottom edge (corrected from a fit test of the clamp)"),
+    # Stack depth, calipered on a real panel after the first BezelDSI print
+    # was too shallow (it assumed a 6 mm panel). The panel is 102 mm tall,
+    # more than the 100 mm DIN opening, so it can never pass into the
+    # chassis: the bezel holds the whole panel and clamp and grows forward.
+    ("dsi_post_clr", "0.3 mm", "the corner posts stop this far inside the clamp back, clear of the chassis flange"),
+    ("dsi_comp_h", "5.28 mm", "calipered: tallest component on the panel back; inside the clamp opening, it reaches into the chassis bore"),
+    ("dsi_bez_d", "=face_t + dsi_t + dsi_clamp_t", "DSI bezel depth, front face to chassis flange (the clamp ends flush with its back)"),
+    ("dsi_fwd", "=dsi_bez_d - bez_d", "how far the DSI bezel's face stands forward of the UC-595 bezel's (Y = -dsi_fwd)"),
+    ("#", "Wire pass-throughs: notches in both long edges of the upper tray, front and rear", ""),
+    ("wire_nd", "14 mm", "notch depth in from the tray edge (about 10 mm clear inside the channel strips)"),
+    ("wire_nl", "28 mm", "notch length along Y"),
+    ("wire_y1", "=tray_y0 + 25 mm", "front notch centre Y (behind the start of the channel strips)"),
+    ("wire_y2", "=rail_y0 + rail_l + wire_nl / 2", "rear notch centre Y: starts where the SBC rails end (their rear bolts keep full bearing), ends at the rear-plate posts"),
+    ("#", "Variant SBC: Seeed reComputer RK3588/RK3576 bare board (TrailCurrentCommonCADFiles/SeeedReComputerRK)", ""),
+    ("rc_hpx", "108.8 mm", "board hole pitch along its long side (rails sit under the two hole columns)"),
+    ("rc_hpy", "62.4 mm", "board hole pitch along each rail"),
+    ("rc_hy_io", "-23 mm", "I/O-side hole row, board Y (board centre origin)"),
+    ("rc_so", "4 mm", "standoff height on the rails: underside parts clear the tray, fan clears the lid"),
+    ("rc_y", "=rail_y0 + rail_slot_m + 2 mm + rc_hpy + rc_hy_io", "board centre Y: I/O edge to the rear, front holes 2 mm inside the rail slot"),
+    ("rc_z", "=ut_z0 + tray_t + rail_h + rc_so", "board bottom Z"),
 ]
 
 # Every printed part is black ABS. The trays are meant to be milled from
@@ -279,7 +305,7 @@ COLOURS = {name: BLACK_ABS for name in
             "RearPlateAviation", "BezelDSI", "ClampDSI")}
 # built, but hidden: swap in for the alternative
 VARIANTS = ("RearPlateAviation", "BezelDSI", "ClampDSI")
-VARIANT_GROUPS = ("Variant_Aviation", "Variant_DSI")
+VARIANT_GROUPS = ("Variant_Aviation", "Variant_DSI", "Variant_ReComputer")
 
 
 # ---------------------------------------------------------------- helpers
@@ -523,51 +549,58 @@ DSI_CHASSIS_SCREWS = [("Design.bs_x", "Design.bs_z"), ("-Design.bs_x", "Design.b
                       ("0 mm", "Design.bs_zt")]
 
 
+# The DSI bezel is deeper than the UC-595 one and grows FORWARD, so its back,
+# the clamp's back and the chassis stay at Y = bez_d. Its planes, as Y values:
+DSI_Y_FRONT = "(Design.bez_d - Design.dsi_bez_d)"                 # bezel front face
+DSI_Y_GLASS = "(%s + Design.face_t)" % DSI_Y_FRONT                 # glass front
+DSI_Y_PCB = "(%s + Design.face_t + Design.dsi_t)" % DSI_Y_FRONT    # PCB back, clamp front
+
+
 def build_bezel_dsi(doc):
     b = new_body(doc, "BezelDSI")
-    sk = sketch(b, "sk_BezelOuter", "XZ_Plane")
+    sk = sketch(b, "sk_BezelOuter", "XZ_Plane", "-" + DSI_Y_FRONT)
     rect_c(sk, "bez", "0 mm", "0 mm", "Design.bez_w", "Design.bez_h")
-    pad(b, "BezelBlock", sk, "Design.bez_d", reversed_=True)
+    pad(b, "BezelBlock", sk, "Design.dsi_bez_d", reversed_=True)
     sk = sketch(b, "sk_BezelCavity", "XZ_Plane", "-Design.bez_d")
     rect_c(sk, "cav", "0 mm", "0 mm", "Design.bez_w - 2 * Design.bez_wall",
            "Design.bez_h - 2 * Design.bez_wall")
-    pocket(b, "BezelCavity", sk, "Design.bez_d - Design.face_t", reversed_=True)
+    pocket(b, "BezelCavity", sk, "Design.dsi_bez_d - Design.face_t", reversed_=True)
     # window: the active area plus a margin, centred on the DIN axis
     sk = sketch(b, "sk_Window", "XZ_Plane")
     rect_c(sk, "win", "0 mm", "0 mm", "Design.dsi_act_w + 2 * Design.dsi_win_m",
            "Design.dsi_act_h + 2 * Design.dsi_win_m")
     pocket(b, "Window", sk, through=True, side="Symmetric")
     # locating rib round the panel outline, face back to PCB back
-    sk = sketch(b, "sk_LocRib", "XZ_Plane", "-Design.face_t")
+    sk = sketch(b, "sk_LocRib", "XZ_Plane", "-" + DSI_Y_GLASS)
     rect_c(sk, "ribo", "Design.dsi_x", "Design.dsi_z", "2 * Design.dsi_ring", "2 * Design.dsi_ring_h")
     rect_c(sk, "ribi", "Design.dsi_x", "Design.dsi_z", "Design.dsi_w + 2 * Design.dsi_clr",
            "Design.dsi_h + 2 * Design.dsi_clr")
     pad(b, "LocRib", sk, "Design.dsi_t", reversed_=True)
     # rib gap along the bottom, where the FPCs wrap round the edge
-    sk = sketch(b, "sk_RibFpcGap", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    sk = sketch(b, "sk_RibFpcGap", "XZ_Plane", "-" + DSI_Y_PCB)
     rect_c(sk, "rfg", "Design.dsi_x", "Design.dsi_z - Design.dsi_ring_h + Design.dsi_rib_t / 2",
            "Design.dsi_fpc_w", "Design.dsi_rib_t + 1 mm")
     pocket(b, "RibFpcGap", sk, "Design.dsi_t", reversed_=True)
     # rib gap along the top over the backlight button, which sits on the edge
-    sk = sketch(b, "sk_RibButtonGap", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    sk = sketch(b, "sk_RibButtonGap", "XZ_Plane", "-" + DSI_Y_PCB)
     rect_c(sk, "rbg", "Design.dsi_x + Design.dsi_btn_x",
            "Design.dsi_z + Design.dsi_ring_h - Design.dsi_rib_t / 2",
            "Design.dsi_btn_w", "Design.dsi_rib_t + 1 mm")
     pocket(b, "RibButtonGap", sk, "Design.dsi_t", reversed_=True)
     # clamp bosses with ST2.2 pilots
-    sk = sketch(b, "sk_ClampBoss", "XZ_Plane", "-Design.face_t")
+    sk = sketch(b, "sk_ClampBoss", "XZ_Plane", "-" + DSI_Y_GLASS)
     for i, (x, z) in enumerate(_dsi_ears()):
         circle(sk, "cb%d" % i, x, z, "Design.dsi_ear_d")
     pad(b, "ClampBoss", sk, "Design.dsi_t", reversed_=True)
-    sk = sketch(b, "sk_ClampPilot", "XZ_Plane", "-(Design.face_t + Design.dsi_t)")
+    sk = sketch(b, "sk_ClampPilot", "XZ_Plane", "-" + DSI_Y_PCB)
     for i, (x, z) in enumerate(_dsi_ears()):
         circle(sk, "cp%d" % i, x, z, "Design.dsi_pilot")
     pocket(b, "ClampPilot", sk, "Design.dsi_pilot_l", reversed_=True)
     # chassis screw bosses with self-tap pilots
-    sk = sketch(b, "sk_ScrewBoss", "XZ_Plane", "-Design.face_t")
+    sk = sketch(b, "sk_ScrewBoss", "XZ_Plane", "-" + DSI_Y_GLASS)
     for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
         circle(sk, "sb%d" % i, x, z, "Design.bs_boss_d")
-    pad(b, "ScrewBoss", sk, "Design.bez_d - Design.face_t", reversed_=True)
+    pad(b, "ScrewBoss", sk, "Design.dsi_bez_d - Design.face_t", reversed_=True)
     sk = sketch(b, "sk_Pilot", "XZ_Plane", "-Design.bez_d")
     for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
         circle(sk, "si%d" % i, x, z, "Design.bs_pilot")
@@ -577,7 +610,7 @@ def build_bezel_dsi(doc):
 
 def build_clamp_dsi(doc):
     c = new_body(doc, "ClampDSI")
-    front = "-(Design.face_t + Design.dsi_t)"          # the PCB back
+    front = "-" + DSI_Y_PCB                            # the PCB back
     sk = sketch(c, "sk_Ring", "XZ_Plane", front)
     rect_c(sk, "ring", "Design.dsi_x", "Design.dsi_z", "2 * Design.dsi_ring", "2 * Design.dsi_ring_h")
     pad(c, "Ring", sk, "Design.dsi_clamp_t", reversed_=True)
@@ -645,7 +678,7 @@ def add_dsi_variant(doc):
         if b is not None and b not in g.Group:
             g.addObject(b)
     e = lambda x: ev(doc, x)
-    face_t, t, nut_h = e("Design.face_t"), e("Design.dsi_t"), e("Design.dsi_nut_h")
+    face_t, t, nut_h = e(DSI_Y_GLASS), e("Design.dsi_t"), e("Design.dsi_nut_h")   # face_t = glass Y
     w, h, x0, z0 = e("Design.dsi_w"), e("Design.dsi_h"), e("Design.dsi_x"), e("Design.dsi_z")
     # envelope: outline slab plus the corner posts (fit check only)
     shp = Part.makeBox(w, t, h, V(x0 - w / 2, face_t, z0 - h / 2))
@@ -791,6 +824,15 @@ def build_tray(doc, name):
     s = pocket(t, "%s_Slot" % name, sk, "Design.tray_t")
     rows = "floor((%s - Design.tray_y0 - 2 * Design.row_m) / Design.row_p) + 1" % y1
     pattern(t, "%s_Rows" % name, [s], "Y_Axis", rows, "(%s - 1) * Design.row_p" % rows)
+    if name == "TrayUpper":
+        # wire pass-throughs to the lower deck: a notch in each long edge,
+        # front and rear, so wires drop down beside the walls
+        sk = sketch(t, "sk_WireNotch", "XY_Plane", "%s + Design.tray_t" % z0)
+        for i, (sx, y) in enumerate([(1, "Design.wire_y1"), (-1, "Design.wire_y1"),
+                                     (1, "Design.wire_y2"), (-1, "Design.wire_y2")]):
+            rect_c(sk, "wn%d" % i, "%s((%s) / 2 - Design.wire_nd / 2 + 0.5 mm)" % ("" if sx > 0 else "-", w),
+                   y, "Design.wire_nd + 1 mm", "Design.wire_nl")
+        pocket(t, "WireNotch", sk, "Design.tray_t")
     return report(t)
 
 
@@ -1284,24 +1326,25 @@ def add_rear_io(doc):
     out, back = (0, 1, 0), (0, -1, 0)
     # Dual USB-A 3.0 flush mount: 1-1/4 in (31.75 mm) flange with both ports
     # outside, threaded body and ring nut inside, two cables out of the tail.
-    # Listed as 1-4/5 in (45.7 mm) overall. The nut and tail sizes are
-    # estimates until the part is measured.
-    fl_d, fl_t, overall = 31.75, 3.0, 45.7
-    nut_d, nut_t, tail_d = 36.0, 4.0, 24.0
+    # Calipered: 26 mm thread (usba_d - 0.5), 42 mm from the flange ridge to
+    # the tail end, hex nut 32 mm across flats (36.95 across corners). The
+    # flange, nut thickness and tail sizes are still estimates.
+    fl_d, fl_t, overall = 31.75, 3.0, 3.0 + 42.0
+    nut_af, nut_t, tail_d = 32.0, 4.0, 24.0
     for i, key in enumerate(("usba1_x", "usba2_x")):
         x = ev(doc, "Design." + key)
         d = ev(doc, "Design.usba_d") - 0.5
         body_l = overall - fl_t
         s = _cyl(fl_d, fl_t, (x, yb, z), out)
-        for dx in (-7.5, 7.5):   # the two USB-A mouths
-            s = s.cut(Part.makeBox(13.0, 8.0, 5.8, V(x + dx - 6.5, yb - 5.0, z - 2.9)))
+        for dz in (-4.6, 4.6):   # the two USB-A mouths, stacked one above the other
+            s = s.cut(Part.makeBox(13.0, 8.0, 5.8, V(x - 6.5, yb - 5.0, z + dz - 2.9)))
         s = s.fuse(_cyl(d, 22.0, (x, yb - 22.0, z), out))
-        s = s.fuse(_cyl(nut_d, nut_t, (x, yi - nut_t, z), out))
+        s = s.fuse(_hex(nut_af, nut_t, (x, yi - nut_t, z), out))
         s = s.fuse(_cyl(tail_d, body_l - 22.0, (x, yb - body_l, z), out))
         _feature(doc, g, "USBA_Mount%d" % (i + 1), s.removeSplitter(), "black")
-        for j, dx in enumerate((-4.0, 4.0)):
+        for j, dz in enumerate((4.0, -4.0)):
             _feature(doc, g, "USBA_Cable%d%s" % (i + 1, "ab"[j]),
-                     _cable((x + dx, yb - body_l, z), 5.0, [(0, -16, 0), (0, 0, -18)], 8.0), "cable")
+                     _cable((x, yb - body_l, z + dz), 5.0, [(0, -16, 0), (0, 0, -18 - dz)], 8.0), "cable")
     # SMA bulkheads: threaded body and nut outside, hex body inside, RG178 pigtail
     x0, p, n = ev(doc, "Design.sma_x0"), ev(doc, "Design.sma_p"), int(ev(doc, "Design.sma_n"))
     for i in range(n):
@@ -1545,6 +1588,33 @@ def add_sbc(doc, step):
             z - Q6A_ORIGIN[2])
     g = _ref_group(doc, "Ref_DragonQ6A", step, base, rules=Q6A_RULES)
     return "q6a %d colour groups" % len(g.Group)
+
+
+def add_recomputer(doc, step):
+    """Seeed reComputer RK3588/RK3576 bare board (envelope STEP from
+    TrailCurrentCommonCADFiles/SeeedReComputerRK) on its own two rails, in the
+    hidden group Variant_ReComputer. Turned 180 deg about Z: the I/O edge faces
+    the rear plate, where plugs and cables have room; the 40-pin header faces
+    the front. The rails sit under the hole columns at X = +/- rc_hpx / 2."""
+    g = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
+    for o in list(g.Group):
+        _remove_tree(doc, o)
+    rot = App.Rotation(V(0, 0, 1), 180)
+    base = V(0, ev(doc, "Design.rc_y"), ev(doc, "Design.rc_z"))
+    for i, so in enumerate(Part.read(step).Solids):
+        f = doc.addObject("Part::Feature", "Ref_ReComputer_%02d" % i)
+        f.Shape = so
+        f.Placement = App.Placement(base, rot)
+        g.addObject(f)
+        _paint(f, (0.3, 0.3, 0.32) if so.BoundBox.ZMin < -0.01 or so.BoundBox.ZMax > 20 else (0.6, 0.6, 0.62))
+    for k, sx in enumerate(("", "-")):
+        name = "RailLinkRC%d" % (k + 1)
+        l = doc.addObject("App::Link", name)
+        l.LinkedObject = doc.getObject("Rail")
+        l.setExpression(".Placement.Base.x", "%sDesign.rc_hpx / 2" % sx)
+        g.addObject(l)
+    doc.recompute()
+    return "Variant_ReComputer: %d envelope solids, 2 rails" % (len(g.Group) - 2)
 
 
 def add_buck(doc, step):

@@ -1,7 +1,8 @@
 import QtQuick
 import Godwit
 
-// "Hey Peregrine": listening, then what was heard while it is worked out.
+// "Hey Peregrine": listening, then what was heard while it is worked out,
+// then for a question the sentence of the answer being spoken.
 // Done Talking sits above the driver knob, Cancel above the passenger knob.
 AppPage {
     id: banner
@@ -11,6 +12,8 @@ AppPage {
     // "Cancel the route?": End Route on the left, Keep Route on the right
     readonly property bool confirming: a.stage === "confirm"
     readonly property bool micOn: listening || (confirming && !!a.mic)
+    // The sentence of the answer being spoken
+    readonly property bool replying: a.stage === "answering" && !!a.reply
 
     Card {
         anchors.fill: parent
@@ -55,11 +58,15 @@ AppPage {
                 width: parent.width - 56 - parent.spacing
                 spacing: 2
                 Text {
-                    text: banner.confirming ? "Cancel the route?" : banner.a.heard ? "“" + banner.a.heard + "”" : "Hey Peregrine"
-                    color: Theme.tx; font.pixelSize: banner.a.heard ? 20 : 24; font.weight: Font.Bold
+                    text: banner.confirming ? "Cancel the route?" : banner.replying ? banner.a.reply
+                        : banner.a.heard ? "“" + banner.a.heard + "”" : "Hey Peregrine"
+                    color: Theme.tx; font.pixelSize: banner.replying ? 17 : banner.a.heard ? 20 : 24
+                    font.weight: banner.replying ? Font.DemiBold : Font.Bold
                     width: parent.width; elide: Text.ElideRight
+                    wrapMode: banner.replying ? Text.WordWrap : Text.NoWrap
+                    maximumLineCount: banner.replying ? 2 : 1
                 }
-                Text { text: Hmi.askStage ? Hmi.askStage.sub : ""; color: Theme.tx2; font.pixelSize: 15 }
+                Text { text: Hmi.askStage ? Hmi.askStage.sub : ""; color: Theme.tx2; font.pixelSize: 15; visible: !banner.replying }
                 // How loud the driver is while listening
                 Rectangle {
                     visible: banner.micOn

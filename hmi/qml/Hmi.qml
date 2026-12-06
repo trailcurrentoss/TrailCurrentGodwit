@@ -844,15 +844,17 @@ QtObject {
     // ------------------------------------------------------- voice assistant
     // "Hey Peregrine", then one of four commands (Intents.js): directions, a
     // call, a text or the radio. Patterns understand most requests at once;
-    // the rest go to the language model on the NPU (Llm). ask is the request
-    // under way: {stage, heard, place, sent, found}. It closes once the
-    // command is carried out or answered.
+    // the rest go to the language model on the NPU (Llm), and what it finds
+    // is no command it answers, spoken a sentence at a time as it is written.
+    // ask is the request under way: {stage, heard, place, sent, found, reply,
+    // done}. It closes once the command is carried out or answered.
     property var ask: null
     readonly property bool asking: !!ask
     readonly property var askStages: ({
         listening:    { sub: "Listening · say what you need" },
         transcribing: { sub: "Getting your words…" },
         thinking:     { sub: "Working it out…" },
+        answering:    { sub: "Answering · Cancel or “Hey Peregrine” to stop" },
         contacts:     { sub: "Checking your phone's contacts…" },
         confirm:      { sub: "Say yes to end the route, or no" },
         finding:      { sub: "Searching…" },
@@ -877,6 +879,8 @@ QtObject {
         function onDetected(score) { hmi.wake(); }
     }
     function wake() {
+        // "Hey Peregrine" over an answer stops it and listens again
+        if (asking && ask.stage === "answering") endAsk();
         // Not over a call, a message, the safety notice or a request under way
         if (inCall || msgNote || noticeUp || asking) return;
         Voice.stop();
@@ -896,6 +900,8 @@ QtObject {
     function endAsk() {
         if (!ask) return;
         if (ask.stage === "listening" || ask.stage === "transcribing" || (ask.stage === "confirm" && ask.mic)) Dictation.cancel();
+        // Cancel over an answer: no more of it is written or spoken
+        if (ask.stage === "answering") Voice.stop();
         Llm.cancel();
         chimeTimer.stop();
         afterChime = null;
@@ -930,13 +936,54 @@ QtObject {
             if (!hmi.asking || hmi.ask.stage !== "thinking") return;
             var c = Intents.fromModel(cmd, hmi.radioStations());
             if (c) hmi.doCommand(c, true);
-            else { hmi.endAsk(); hmi.answer(Intents.HELP); }
+            else hmi.converse(hmi.ask.heard);
+        }
+        function onSentence(text) {
+            if (!hmi.asking || hmi.ask.stage !== "answering") return;
+            hmi.askTo("answering", { reply: text });
+            if (!hmi.inCall && Voice.available) Voice.queue(text);
+        }
+        function onConversed(text) {
+            if (!hmi.asking || hmi.ask.stage !== "answering") return;
+            hmi.askTo("answering", { done: true });
+            // Without a voice (the simulator) the answer is only shown
+            if (!Voice.available || hmi.inCall) { hmi.endAsk(); hmi.toast(text); return; }
+            hmi.answerSpoken();
         }
         function onFailed(reason) {
-            if (!hmi.asking || hmi.ask.stage !== "thinking") return;
+            if (!hmi.asking) return;
+            if (hmi.ask.stage === "answering") {
+                // Part of the answer may already be spoken: let it finish
+                if (hmi.ask.reply) { hmi.askTo("answering", { done: true }); hmi.answerSpoken(); return; }
+                hmi.endAsk();
+                hmi.answer(reason === "timeout" ? "Sorry, that took too long." : "Sorry, I couldn't answer that.");
+                return;
+            }
+            if (hmi.ask.stage !== "thinking") return;
             hmi.endAsk();
             hmi.answer(reason === "timeout" ? "Sorry, that took too long." : Intents.HELP);
         }
+    }
+    // Not a command: the language model answers it, spoken as it is written
+    function converse(text) {
+        askTo("answering", { reply: "", done: false });
+        Voice.stop();
+        Llm.converse(text, conversationContext());
+    }
+    // What the model cannot know. The clock may not be set yet just after
+    // boot, so the date only once it is plausible.
+    function conversationContext() {
+        var now = new Date();
+        if (now.getFullYear() < 2026) return "";
+        return "It is " + Qt.formatDateTime(now, "dddd, MMMM d, yyyy") + ", " + Qt.formatTime(now, "h:mm AP") + " local time.";
+    }
+    // The answer is all written: the request closes once it is all spoken
+    function answerSpoken() {
+        if (asking && ask.stage === "answering" && ask.done && !Voice.speaking) endAsk();
+    }
+    readonly property Connections answerVoice: Connections {
+        target: Voice
+        function onSpeakingChanged() { hmi.answerSpoken(); }
     }
     // guessed: the language model's reading, which can take a place or a
     // station for a name, so a name nobody has gets the help answer

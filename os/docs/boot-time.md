@@ -11,6 +11,7 @@ measurements. Add a row whenever a board is measured again.
 | Seeed reComputer RK3576 | 16–17 s, by stopwatch | 3 Dec 2026 | Map only (no search or routing data), sample photos |
 | Seeed reComputer RK3576, with the SELinux reload fix | 13 s, by stopwatch | 3 Dec 2026 | The same |
 | Seeed reComputer RK3576, also with the notice shown before Nav loads | 11.69 s, by stopwatch from plugging in the power (cold start) | 3 Dec 2026 | The same |
+| Seeed reComputer RK3588, with the SELinux reload fix and the update stamps | 9 s, by stopwatch | 5 Dec 2026 | Map, routing, demo media, Qwen3 1.7B |
 | Raspberry Pi 5 | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 | Radxa Dragon Q6A | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 
@@ -116,6 +117,44 @@ acceptance screen doesn't wait for it:
 
 `systemd-analyze`: 1.7 s kernel + 4.6 s userspace, the same as before the
 model was added.
+
+## The RK3588, 5 Dec 2026
+
+The RK3588's image predated the reload fix above, and the box was booting
+slower than the RK3576. Its log showed the reload and a second cause.
+
+### Fixed: the linker cache and journal catalog rebuilt on every boot
+
+systemd runs `ldconfig.service` and `systemd-journal-catalog-update.service`
+when `/etc` or `/var` is older than `/usr`, which it reads from
+`/etc/.updated` and `/var/.updated` (`ConditionNeedsUpdate`). The image
+shipped neither file, so with `/etc` and `/var` rebuilt in memory every boot
+looked like the first after an update. Both ran for about 2.7 s, at the same
+moment as the reload and the HMI's start, and their output was thrown away at
+power-off. The image's own linker cache lists the same 350 libraries as the
+one rebuilt at boot, so nothing depended on the rebuild.
+
+`godwit-image.bb` (`godwit_readonly_root`) now writes both files, stamped
+with `/usr`'s time as `systemd-update-done` would. `godwit-deploy` runs
+`ldconfig` on the partition after installing, so a library a deployed
+package adds still reaches the cache.
+
+### Before and after, both fixes applied live
+
+| | Before | After |
+|---|---|---|
+| systemd reload | 1.9 s | none |
+| `ldconfig`, journal catalog | 2.7 s each, every boot | skipped |
+| HMI started (kernel's clock) | 7.33 s | 4.40 s |
+| Wake word listening (kernel's clock) | 8.35 s | 5.57 s |
+| `systemd-analyze` | 1.6 s kernel + 6.5 s userspace | 1.4 s kernel + 4.1 s userspace |
+| Power-on to the notice, by stopwatch | not timed | 9 s |
+
+Linux starts when the kernel's clock reads 2.87 s, against the RK3576's
+3.2 s. The language model is ready on the NPU at 9.0 s, behind the notice.
+The other boards boot the same read-only way, so the update stamps should
+help them too: `journalctl -b | grep "Rebuild Dynamic Linker"` shows whether
+a board runs the rebuild.
 
 ## Before Linux starts: each board's firmware
 

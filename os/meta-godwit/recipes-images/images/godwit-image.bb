@@ -34,6 +34,24 @@ godwit_readonly_root() {
             'ExecStart=/usr/sbin/restorecon -FRi /etc/systemd /etc/machine-id' \
             > "$relabel.d/godwit-readonly-root.conf"
     fi
+
+    # systemd rebuilds the linker cache (ldconfig) and the journal catalog
+    # when /etc or /var is older than /usr, which it reads from /etc/.updated
+    # and /var/.updated (ConditionNeedsUpdate). The image had neither, so
+    # with /etc and /var rebuilt in memory both ran on every boot, about
+    # 2.7 s each while the HMI was starting, and their work was thrown away
+    # at power-off. The image is complete as built: mark both up to date
+    # with /usr, as systemd-update-done does. TIMESTAMP_NSEC is what systemd
+    # compares when the seconds match, which they do once the image's times
+    # are clamped to SOURCE_DATE_EPOCH. godwit-deploy reruns ldconfig on the
+    # drive itself.
+    usr_ns=$(date -r ${IMAGE_ROOTFS}${prefix} +%s%N)
+    for dir in ${sysconfdir} ${localstatedir}; do
+        printf '%s\n' '# Written by godwit-image.bb (godwit_readonly_root) in place of' \
+            '# systemd-update-done: this image is complete as built.' \
+            "TIMESTAMP_NSEC=$usr_ns" > ${IMAGE_ROOTFS}$dir/.updated
+        touch -r ${IMAGE_ROOTFS}${prefix} ${IMAGE_ROOTFS}$dir/.updated
+    done
 }
 
 # EGL and GBM arrive through Qt's library dependencies; the GPU driver

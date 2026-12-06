@@ -26,8 +26,8 @@ follows. Exports are in `../exports/Godwit_DD_*.step` / `.stl`.
 | Rail | 12 × 6 × 110 | Slotted standoff carrier. Use two per board. |
 | RearPlate | 172 × 94 | Carries the Deutsch housings on a shelf and the panel-mount I/O. |
 | RearPlateAviation | 172 × 94 | Concept variant. Round aviation connectors replace the Deutsch shelf. Hidden in the model. |
-| BezelDSI | 196 × 122 × 12 | Variant bezel for the Elecrow 7" 800×480 DSI panel (DSI07419T). Same envelope and chassis screws as the Bezel. The picture is centred on the DIN axis. Hidden in the model. |
-| ClampDSI | 181 × 112 × 3 | Clamp ring that holds the DSI panel in BezelDSI from behind. Hidden with it. |
+| BezelDSI | 196 × 122 × 16.3 | Variant bezel for the Elecrow 7" 800×480 DSI panel (DSI07419T). Same outline and chassis screws as the Bezel, but 4.3 mm deeper, growing forward. The picture is centred on the DIN axis. Hidden in the model. |
+| ClampDSI | 181 × 112 × 4.3 | Clamp ring that holds the DSI panel in BezelDSI from behind. Hidden with it. |
 
 Every printed part is black ABS. The trays are meant to be milled
 from aluminium later, from the same geometry.
@@ -43,8 +43,17 @@ active area (`Ref_DSI7_Active`) for fit checks. The chassis does not change.
   and at the bottom, so the panel sits 1.5 mm right and 2.3 mm low
   (`dsi_x`, `dsi_z`), which puts the 153.84 × 85.63 active area on the DIN
   axis. The window is the active area plus 1 mm per side (`dsi_win_m`).
+- **The panel sits wholly in the bezel.** It is 102 mm tall, more than the
+  100 mm DIN opening (the chassis bore is 95 mm), so no part of its edge can
+  pass into the chassis. The bezel is therefore deeper than the UC-595 one:
+  `dsi_bez_d` = face 3 + panel 9 + clamp 4.3 = 16.3 mm. It grows forward, so
+  its face stands 4.3 mm proud of the UC-595 bezel's (`dsi_fwd`) and the
+  chassis, trays and everything behind them stay put. Parts on the panel
+  back inside the clamp opening (the tallest is 5.28 mm) reach about 1 mm
+  into the chassis bore, 2.7 mm clear of the chassis and 4 mm of the trays.
+  The first print assumed a 6 mm panel and left a gap to the chassis.
 - **The panel is clamped from behind.** The glass covers the four brass
-  corner nuts, so nothing can screw in from the front. A 3 mm ring presses on
+  corner nuts, so nothing can screw in from the front. A 4.3 mm ring presses on
   the PCB's edge and ends flush with the bezel back, clear of the chassis
   flange. The corner nuts sit in holes in the ring, which locates the panel.
   Six ST2.2 × 6.5 pan heads, in counterbores, fix the ring to bosses on the
@@ -70,8 +79,37 @@ Each tray has rows of X-running M3 slots every 10 mm along Y. Two cases:
   The Dragon Q6A and the Pi 5 share a 58 × 49 pattern, so the rails sit at
   X = −76.5 and −18.5 for either.
 
+### Seeed reComputer RK3588 / RK3576
+
+Both run as bare boards, out of Seeed's 122 × 92 × 54.6 case, which fits
+neither deck. The two boards share a 115 × 85 outline, a 108.8 × 62.4 hole
+pattern and the same heights; only their I/O differs. Models and sources
+are in `TrailCurrentCommonCADFiles/SeeedReComputerRK/`; the enclosure shows
+the RK3588 in the hidden `Variant_ReComputer` group (`add_recomputer`).
+
+- The board lies across the unit, its long side along X, turned so the I/O
+  edge faces the rear plate (room for plugs) and the 40-pin header faces
+  the front. Two rails sit under the hole columns at X = ±54.4; the holes
+  land at Y 28.0 and 90.4, inside the rail slots (`rc_y`).
+- 4 mm standoffs on the rails (`rc_so`) put the board bottom at Z 13. The
+  underside parts (7.75 mm) then clear the tray by 2.25 mm and the fan
+  (28.25 mm above the board) clears the lid by 4.65 mm. All three heights
+  are calipered.
+- The board spans X ±57.5, well inside the wire notches (|X| ≥ 72).
+- The buck converter's Q6A position (X 30–60, Y 52–70) is under the board
+  and the +X rail. The reComputer takes 9–19 V directly; move or drop the
+  buck in this layout.
+
 Modules without holes, such as the buck converter, zip-tie through two slot
 rows.
+
+Wires pass between the decks through four notches in the upper tray's long
+edges, 14 × 28 mm (`wire_nd`, `wire_nl`), giving about 10 × 28 mm clear
+inside the channel strips. The front pair is centred at Y 42; the rear pair
+starts where the SBC rails end (Y 126) so the rails' rear bolts keep full
+bearing, and ends at the rear-plate posts. With the Q6A or Pi 5, the
+front-left notch sits under the left rail, so three are usable; the
+reComputer layout leaves all four open.
 
 ## Rear connectors
 
@@ -80,7 +118,7 @@ rows.
 | DTP04-4P | Power: BATT, GND, ACC, spare. Size-12 contacts rated 25 A each, for 10–12 AWG wire, so the amplifier's feed needs no doubled pins. |
 | DTM04-08PA | Four speakers, + and − each. |
 | DTM04-6P | CAN: H, L and signal GND for each of the two buses, so isolated transceivers keep their own reference. |
-| 2 × dual USB-A 3.0 flush mount | One carries the two dials (USB HID). The other is general USB outside the case: cameras, drives, or a USB-A to USB-C adapter for media. Each is a 1-1/4 in (31.75 mm) round flange with two ports, and two extension cables inside that plug into the computer's USB-A ports. |
+| 2 × dual USB-A 3.0 flush mount | One carries the two dials (USB HID). The other is general USB outside the case: cameras, drives, or a USB-A to USB-C adapter for media. Each is a 1-1/4 in (31.75 mm) round flange with two ports on a 26 mm thread (26.5 mm hole), 42 mm deep behind the flange, and two extension cables inside that plug into the computer's USB-A ports. |
 | 3.5 mm panel jack (M6) | Cabin mic in. A TRS panel-mount extension cable: its threaded socket goes through the plate (8 mm knurled nut outside), its body takes 12.4 × 34.5 mm behind it, and its plug goes into the mic socket of the sound card, or of a headset splitter on a board with a combined headphone and mic jack. Use a TRS (3-pole) PC-style electret mic. The Pi 5 has no audio input. |
 | 3 × SMA bulkhead | GNSS, Wi-Fi/BT, FM/SDR. |
 
@@ -135,11 +173,11 @@ rebuild it from the sheet.
   corner-nut and Pi-mount patterns, and the active-area size. It does not give
   these, so they are estimates in the `Design` sheet. Measure them on a real
   panel:
-  - `dsi_t`: glass front to PCB back (6 mm). It sets the clamp thickness,
-    `bez_d − face_t − dsi_t`, which must stay above about 2.5 mm.
-  - `dsi_nut_h`: corner post height (3.7 mm, from a video, so caliper it).
-    The posts must not stand past the clamp's back face: at 3.7 mm the two
-    bottom posts reach 0.7 mm into the chassis flange.
+  - Calipered (5 Dec 2026): `dsi_t`, glass front to PCB back, 9 mm;
+    `dsi_nut_h`, corner post height, 4 mm (13 mm from the glass); the
+    tallest component on the back, 5.28 mm (`dsi_comp_h`). The clamp is
+    `dsi_nut_h + dsi_post_clr` thick, so the posts stop 0.3 mm inside its
+    back face, clear of the chassis flange, and the bezel depth follows.
   - `dsi_act_dx`, `dsi_act_dz`: the active-area offset (−1.5, +2.3), taken
     from the product photo. Half the difference between the right and left
     borders, and between the bottom and top borders. The 1 mm window margin
@@ -177,12 +215,14 @@ rebuild it from the sheet.
   The notch reaches `dsi_btn_d` (7.5 mm) below the PCB edge; the first print,
   at 8 mm, left at least 1 mm under the switch.
 
-- **USB-A mount hole and nut.** `usba_d` is a placeholder (28.5 mm, 1-1/8 in).
-  Set it to the hole the mount's listing asks for. The model's inner nut
-  (36 mm across, 4 mm thick) is also an estimate; the I/O row sits at
-  `io_z` = 26 mm so a nut that size clears the lid, and the two mounts are
-  38 mm apart so their nuts clear each other. Measure the real nut and adjust
-  `io_z`, `usba1_x` and `usba2_x` if it is larger.
+- **USB-A mount nut.** Set from the real part: a 26 mm thread in a 26.5 mm
+  hole (`usba_d`), 42 mm deep behind the flange ridge, and a hex nut 32 mm
+  across the flats (37 mm across the corners). A hex nut can stop at any
+  angle, so clearances are checked against its corners: the mounts are 40 mm
+  apart (3 mm between nuts), the dial mount's nut clears the rear-plate post
+  by 2.5 mm, and the general mount's nut clears the mic jack by 3.3 mm. The
+  nut thickness (4 mm) and flange (31.75 mm) are still estimates. The row
+  sits at `io_z` = 26 mm, so the nuts clear the lid by about 3.5 mm.
 - **Panel connector clearance.** The UC-595's USB-C/HDMI connectors face +X.
   A right-angle adapter has to turn its cable rearward inside the chassis
   wall, 6 mm past the panel edge. `disp_dx` moves the panel.

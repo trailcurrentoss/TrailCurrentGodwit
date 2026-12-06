@@ -11,6 +11,9 @@ trap 'umount "$root"; mount -o remount,ro / || echo "root stays writable until r
 mount -o remount,rw /
 mount -o remount,bind,rw "$root"
 rpm --root="$root" -Uvh --nodeps --replacepkgs --replacefiles --noscripts "$@"
+# The boot no longer rebuilds the linker cache (the image marks /etc up to
+# date), so a library a package adds goes into the partition's cache here
+ldconfig -r "$root"
 systemctl daemon-reload
 case " $* " in
     *godwit-hmi-[0-9]*) systemctl restart godwit-hmi ;;

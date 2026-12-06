@@ -61,6 +61,7 @@ differs (CAN ports, sound, screens), the board's guide says so.
 | Build and flash the encoder dials (Elecrow CrowPanel or Waveshare knob) | [dial-common/README.md](dial-common/README.md) |
 | Use or change the voice assistant | [hmi/README.md#voice-assistant](hmi/README.md#voice-assistant), [wake/README.md](wake/README.md), [llm/README.md](llm/README.md) |
 | Wire peripherals to the Dragon Q6A 40-pin header | [DOCS/boards/dragon-q6a/godwit-header-pinout.png](DOCS/boards/dragon-q6a/godwit-header-pinout.png) |
+| Mount the computer board (Q6A, Pi 5, reComputer RK3588/RK3576) in the double-DIN enclosure | [DOCS/sbc-mounting.md](DOCS/sbc-mounting.md) |
 
 ## Repository layout
 
@@ -75,7 +76,7 @@ differs (CAN ports, sound, screens), the board's guide says so.
 | `llm/` | The voice assistant's language model service on the board's NPU: Genie on the Dragon Q6A, RKLLM on the reComputers (`llm/rkllm/` converts their model) |
 | `os/` | The AGL build: `meta-godwit` (the head unit image, shared by every board) and `boards/` (one folder per board: its layer, flash script and guide) |
 | `CAD/` | Enclosure design (FreeCAD) with STEP/STL exports. The manufacturers' models of the board, display and encoders are downloaded separately; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). [`CAD/CenterStack/`](CAD/CenterStack/README.md) is a plywood bench stand shaped like a car's centre stack, for the double-DIN unit and the dials, with ready-to-run CNC G-code. |
-| `DOCS/` | The UI design mockups the HMI is built from, and each board's header wiring diagram in `DOCS/boards/` |
+| `DOCS/` | The UI design mockups the HMI is built from, each board's header wiring diagram in `DOCS/boards/`, and how to mount the computer board in the enclosure ([`DOCS/sbc-mounting.md`](DOCS/sbc-mounting.md)) |
 
 ## License
 

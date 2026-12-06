@@ -89,7 +89,7 @@ bool Voice::startPiper()
         connect(m_tts, &QProcess::readyReadStandardOutput, this, &Voice::readPiper);
         connect(m_tts, &QProcess::finished, this, [this](int code) {
             qCWarning(lcVoice) << "piper exited" << code;
-            m_pending = 0;
+            m_pending.clear();
             m_drop = 0;
             update();
         });
@@ -107,24 +107,35 @@ bool Voice::startPiper()
 
 void Voice::say(const QString &text)
 {
+    send(text, false);
+}
+
+void Voice::queue(const QString &text)
+{
+    send(text, true);
+}
+
+void Voice::send(const QString &text, bool queued)
+{
     if (!m_available)
         return;
     QString line = text.simplified();
     if (line.isEmpty() || !startPiper())
         return;
     // The words only in verbose logging: this can be someone's message
-    qCInfo(lcVoice) << "say" << line.size() << "characters";
+    qCInfo(lcVoice) << (queued ? "queue" : "say") << line.size() << "characters";
     qCDebug(lcVoice) << "saying" << line;
     // Piper reads one prompt per line
     line.append(QLatin1Char('\n'));
     m_tts->write(line.toUtf8());
-    ++m_pending;
+    m_pending.append(queued);
     update();
 }
 
 void Voice::update()
 {
-    const bool on = m_pending > 0 || (m_player && m_player->state() != QProcess::NotRunning);
+    const bool on = !m_pending.isEmpty() || !m_waiting.isEmpty()
+        || (m_player && m_player->state() != QProcess::NotRunning);
     if (on != m_speaking) {
         m_speaking = on;
         emit speakingChanged();
@@ -138,17 +149,42 @@ void Voice::readPiper()
         const QString wav = QString::fromUtf8(m_tts->readLine()).trimmed();
         if (wav.isEmpty())
             continue;
-        // Stopped since, or a newer prompt is on its way: skip this one
-        if (m_drop > 0 || --m_pending > 0) {
-            if (m_drop > 0)
-                --m_drop;
+        // Stopped since: skip this one
+        if (m_drop > 0) {
+            --m_drop;
             QFile::remove(wav);
             continue;
         }
-        m_pending = 0;
+        const bool queued = !m_pending.isEmpty() && m_pending.takeFirst();
+        if (queued) {
+            // In turn, after the one playing
+            m_waiting.append(wav);
+            if (!m_player || m_player->state() == QProcess::NotRunning)
+                playNext();
+            continue;
+        }
+        // A newer said prompt is on its way: skip this one
+        if (m_pending.contains(false)) {
+            QFile::remove(wav);
+            continue;
+        }
+        // Cuts in; what is queued carries on after it
         play(wav);
     }
     update();
+}
+
+void Voice::playNext()
+{
+    if (!m_waiting.isEmpty())
+        play(m_waiting.takeFirst());
+}
+
+void Voice::clearQueue()
+{
+    for (const QString &wav : std::as_const(m_waiting))
+        QFile::remove(wav);
+    m_waiting.clear();
 }
 
 void Voice::play(const QString &wav)
@@ -165,9 +201,11 @@ void Voice::play(const QString &wav)
     QProcess *player = m_player;
     connect(player, &QProcess::finished, this, [this, player, wav] {
         QFile::remove(wav);
-        if (player == m_player)
-            m_player = nullptr;
         player->deleteLater();
+        if (player == m_player) {
+            m_player = nullptr;
+            playNext();
+        }
         update();
     });
     qCDebug(lcVoice) << "play" << wav;
@@ -177,8 +215,9 @@ void Voice::play(const QString &wav)
 
 void Voice::stop()
 {
-    m_drop += m_pending;
-    m_pending = 0;
+    m_drop += m_pending.size();
+    m_pending.clear();
+    clearQueue();
     if (m_player && m_player->state() != QProcess::NotRunning)
         m_player->kill();
     update();

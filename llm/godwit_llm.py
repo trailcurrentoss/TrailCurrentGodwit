@@ -29,7 +29,14 @@ part of the response), and ends it at the first stop string (kept). A 1B
 model follows example turns far better than rules, and stopping at the end
 of what is wanted keeps an answer to a second or two.
 
-The HMI (hmi/src/llm.cpp) uses it to turn spoken requests into commands.
+Both also take "max_tokens" (default MAX_NEW_TOKENS, at most
+MAX_TOKENS_LIMIT) and "stream": true, which sends the answer as it is
+written, one {"response": piece, "done": false} line at a time, then a
+{"done": true} line (or {"error", "done": true}). Closing the connection
+ends a streamed answer.
+
+The HMI (hmi/src/llm.cpp) uses it to turn spoken requests into commands,
+and to answer, streamed, whatever is not a command.
 Standard library only; bound to 127.0.0.1.
 
 Environment:
@@ -62,10 +69,16 @@ PORT = int(os.getenv("LLM_PORT", "11434"))
 RKLLM_MODEL = os.getenv("RKLLM_MODEL", "/usr/share/godwit/llm/model.rkllm")
 RKLLM_LIB = os.getenv("RKLLM_LIB", "librkllmrt.so")
 MODEL_LABEL = os.getenv("GODWIT_LLM_LABEL", "llama3.2:1b-npu")
-# RKLLM, as godwit-genie-config.json sets Genie: at most this many new
-# tokens, picking the likeliest token each step. Its context is what
-# llm/rkllm/convert_model.py converts the model for.
+# New tokens for a request that does not ask for more: a spoken command is
+# a few dozen at most, and this bounds a model that rambles instead of
+# stopping. Picking the likeliest token each step.
 MAX_NEW_TOKENS = 96
+# The most a request may ask for ("max_tokens"), for a conversation's answer:
+# a short story is 300-400 tokens. RKLLM is loaded with this as its limit and
+# each request is held to its own. Genie keeps max-num-tokens from
+# godwit-genie-config.json, so there a request gets at most that. Its context
+# is what llm/rkllm/convert_model.py converts the model for.
+MAX_TOKENS_LIMIT = 512
 RKLLM_CONTEXT = int(os.getenv("RKLLM_CONTEXT", "2048"))
 
 # Genie C API (GenieCommon.h, GenieDialog.h)
@@ -162,24 +175,35 @@ class Genie:
         if status != GENIE_STATUS_SUCCESS:
             raise RuntimeError(f"{what} failed: status={status}")
 
-    def generate(self, prompt, stop=()):
-        """The answer to one prompt, ended at the first stop string (kept).
-        One query at a time on the NPU; Genie calls back with the text from
-        inside GenieDialog_query, and a stop aborts the query from another
-        thread, as Genie expects."""
+    def generate(self, prompt, stop=(), max_tokens=MAX_NEW_TOKENS, on_text=None):
+        """The answer to one prompt, ended at the first stop string (kept) or
+        after max_tokens pieces. on_text(piece) gets each piece as it is
+        written and returns False to end the answer there. One query at a
+        time on the NPU; Genie calls back with the text from inside
+        GenieDialog_query, and a stop aborts the query from another thread,
+        as Genie expects."""
         chunks = []
         aborted = threading.Event()
 
-        def on_text(text, _code, _user):
-            if not text:
-                return
-            chunks.append(text.decode("utf-8", errors="replace"))
-            if stop and not aborted.is_set() and any(s in "".join(chunks) for s in stop):
+        def abort():
+            if not aborted.is_set():
                 aborted.set()
                 threading.Thread(target=self._lib.GenieDialog_signal,
                                  args=(self._dialog, _ACTION_ABORT), daemon=True).start()
 
-        callback = self._Callback(on_text)
+        def on_piece(text, _code, _user):
+            if not text or aborted.is_set():
+                return
+            piece = text.decode("utf-8", errors="replace")
+            chunks.append(piece)
+            if on_text is not None and on_text(piece) is False:
+                abort()
+            elif stop and any(s in "".join(chunks) for s in stop):
+                abort()
+            elif len(chunks) >= max_tokens:
+                abort()
+
+        callback = self._Callback(on_piece)
         with self._lock:
             self._lib.GenieDialog_reset(self._dialog)
             status = self._lib.GenieDialog_query(self._dialog, prompt.encode("utf-8"),
@@ -343,9 +367,12 @@ class Rkllm:
         self.version = "rkllm"
         self._lock = threading.Lock()
         self._handle = ctypes.c_void_p()
-        # Set per query: where the callback puts the text, and the stops
+        # Set per query: where the callback puts the text, the stops, how
+        # many tokens it may write and who hears each piece as it comes
         self._chunks = []
         self._stop = ()
+        self._max_tokens = MAX_NEW_TOKENS
+        self._on_text = None
         self._aborted = threading.Event()
         self._failed = False
         # Kept referenced for as long as the runtime may call it
@@ -355,7 +382,7 @@ class Rkllm:
         self._model_path = RKLLM_MODEL.encode()
         param.model_path = self._model_path
         param.max_context_len = RKLLM_CONTEXT
-        param.max_new_tokens = MAX_NEW_TOKENS
+        param.max_new_tokens = MAX_TOKENS_LIMIT
         param.top_k = 1
         param.top_p = 0.95
         param.temperature = 0.8
@@ -370,22 +397,35 @@ class Rkllm:
         # runtime's around it
         L.rkllm_set_chat_template(self._handle, b"", b"", b"")
 
+    def _abort(self):
+        if not self._aborted.is_set():
+            self._aborted.set()
+            threading.Thread(target=self._lib.rkllm_abort, args=(self._handle,), daemon=True).start()
+
     def _on_result(self, result, _user, state):
         if state == self._RUN_ERROR:
             self._failed = True
-        elif state == self._RUN_NORMAL and result and result.contents.text:
-            self._chunks.append(result.contents.text.decode("utf-8", errors="replace"))
-            if self._stop and not self._aborted.is_set() and any(s in "".join(self._chunks) for s in self._stop):
-                self._aborted.set()
-                threading.Thread(target=self._lib.rkllm_abort, args=(self._handle,), daemon=True).start()
+        elif state == self._RUN_NORMAL and result and result.contents.text and not self._aborted.is_set():
+            # One token per call
+            piece = result.contents.text.decode("utf-8", errors="replace")
+            self._chunks.append(piece)
+            if self._on_text is not None and self._on_text(piece) is False:
+                self._abort()
+            elif self._stop and any(s in "".join(self._chunks) for s in self._stop):
+                self._abort()
+            elif len(self._chunks) >= self._max_tokens:
+                self._abort()
         return 0
 
-    def generate(self, prompt, stop=()):
-        """The answer to one prompt, ended at the first stop string (kept).
-        One query at a time on the NPU; rkllm_run calls back with the text
-        from inside the call, and a stop aborts it from another thread."""
+    def generate(self, prompt, stop=(), max_tokens=MAX_NEW_TOKENS, on_text=None):
+        """The answer to one prompt, ended at the first stop string (kept) or
+        after max_tokens tokens. on_text(piece) gets each token's text as it
+        is written and returns False to end the answer there. One query at a
+        time on the NPU; rkllm_run calls back with the text from inside the
+        call, and a stop aborts it from another thread."""
         with self._lock:
             self._chunks, self._stop = [], tuple(stop)
+            self._max_tokens, self._on_text = max_tokens, on_text
             self._aborted.clear()
             self._failed = False
             prompt_bytes = prompt.encode("utf-8")
@@ -400,6 +440,7 @@ class Rkllm:
             infer.keep_history = 0
             status = self._lib.rkllm_run(self._handle, ctypes.byref(inp), ctypes.byref(infer), None)
             text = "".join(self._chunks)
+            self._on_text = None
         if (status != 0 or self._failed) and not self._aborted.is_set():
             raise RuntimeError(f"rkllm_run failed: status={status}")
         for s in stop:
@@ -453,6 +494,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         prefill = str(body.get("prefill", ""))
         stop = [str(s) for s in body.get("stop", []) if s]
+        try:
+            max_tokens = max(1, min(int(body.get("max_tokens", MAX_NEW_TOKENS)), MAX_TOKENS_LIMIT))
+        except (TypeError, ValueError):
+            self.send_error(400, "max_tokens is not a number")
+            return
         if self.path == "/api/chat":
             messages = body.get("messages")
             if not isinstance(messages, list) or not messages:
@@ -464,9 +510,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(400, "missing prompt")
                 return
             prompt = build_prompt(body.get("system", ""), body["prompt"], prefill)
+        if body.get("stream"):
+            self._stream(prompt, prefill, stop, max_tokens)
+            return
         start = time.monotonic()
         try:
-            text = prefill + genie.generate(prompt, stop)
+            text = prefill + genie.generate(prompt, stop, max_tokens)
         except OverflowError as e:
             self._reply(413, {"error": str(e)})
             return
@@ -478,6 +527,48 @@ class Handler(BaseHTTPRequestHandler):
         log(f"answered in {took:.2f}s: {text[:120]!r}")
         self._reply(200, {"model": MODEL_LABEL, "response": text, "done": True,
                           "total_duration": int(took * 1e9)})
+
+    def _stream(self, prompt, prefill, stop, max_tokens):
+        """The answer as it is written, one JSON object per line, ending with
+        one whose done is true. A client that goes away ends the answer, so
+        the NPU is free for the next request at once."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        def send(obj):
+            try:
+                self.wfile.write(json.dumps(obj).encode() + b"\n")
+                self.wfile.flush()
+                return True
+            except OSError:
+                return False
+
+        gone = threading.Event()
+
+        def on_text(piece):
+            if gone.is_set() or not send({"model": MODEL_LABEL, "response": piece, "done": False}):
+                gone.set()
+                return False
+            return True
+
+        start = time.monotonic()
+        if prefill and not on_text(prefill):
+            return
+        try:
+            text = genie.generate(prompt, stop, max_tokens, on_text)
+        except (OverflowError, RuntimeError) as e:
+            log(f"generate failed: {e}")
+            send({"error": str(e), "done": True})
+            return
+        took = time.monotonic() - start
+        if gone.is_set():
+            log(f"stopped after {took:.2f}s: the client went away")
+            return
+        log(f"streamed in {took:.2f}s: {len(text)} characters")
+        send({"model": MODEL_LABEL, "response": "", "done": True, "total_duration": int(took * 1e9)})
 
     def log_message(self, fmt, *args):
         pass
