@@ -68,9 +68,21 @@ do_install:append() {
     install -Dm 0644 ${UNPACKDIR}/50-godwit-hmi.rules ${D}${datadir}/polkit-1/rules.d/50-godwit-hmi.rules
     # The media library: Pictures, Videos, Media (Local) and Trails show these folders
     install -d -m 0750 -o godwit -g godwit ${D}/data/media ${D}/data/media/photos ${D}/data/media/videos ${D}/data/media/music ${D}/data/media/trails
+    # Dictation: the Whisper model whisper-cpp installs for this board, and
+    # how many threads transcribe with it
+    install -d ${D}${systemd_system_unitdir}/godwit-hmi.service.d
+    printf '%s\n' '[Service]' \
+        'Environment=GODWIT_WHISPER_MODEL=${datadir}/whisper/${WHISPER_MODEL}' \
+        'Environment=GODWIT_WHISPER_THREADS=${WHISPER_THREADS}' \
+        > ${D}${systemd_system_unitdir}/godwit-hmi.service.d/godwit-whisper.conf
 }
 
-FILES:${PN} += "${libexecdir}/godwit-kms-config ${datadir}/dbus-1 ${datadir}/polkit-1 /data/media ${systemd_system_unitdir}/godwit-clear-logs.service ${systemd_system_unitdir}/godwit-restart.service"
+# The board's choices for dictation, set in its machine config. Four threads
+# suit four fast cores; the RK3576 gains from its four slow ones too.
+WHISPER_MODEL ??= "ggml-base.en.bin"
+WHISPER_THREADS ??= "4"
+
+FILES:${PN} += "${libexecdir}/godwit-kms-config ${datadir}/dbus-1 ${datadir}/polkit-1 /data/media ${systemd_system_unitdir}/godwit-clear-logs.service ${systemd_system_unitdir}/godwit-restart.service ${systemd_system_unitdir}/godwit-hmi.service.d"
 
 RDEPENDS:${PN} = " \
     qtbase-plugins \

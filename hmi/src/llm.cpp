@@ -1,6 +1,7 @@
 #include "llm.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -130,6 +131,24 @@ QJsonObject firstObject(const QString &text)
     return {};
 }
 
+// The command request: the examples, then the driver's words. Everything
+// before the words is the same every time, and the model keeps its work on
+// the last prompt it read, so only the words cost anything, until a
+// conversation's prompt replaces it (warmCommands())
+QJsonObject commandBody(const QString &text)
+{
+    const QString user = QStringLiteral("user"), assistant = QStringLiteral("assistant");
+    QJsonArray messages { turn(QStringLiteral("system"), QString::fromUtf8(SystemPrompt)) };
+    for (const auto &ex : Examples)
+        messages << turn(user, QString::fromUtf8(ex[0])) << turn(assistant, QString::fromUtf8(ex[1]));
+    messages << turn(user, text);
+    return QJsonObject {
+        { QStringLiteral("messages"), messages },
+        { QStringLiteral("prefill"), QLatin1String(Prefill) },
+        { QStringLiteral("stop"), QJsonArray { QStringLiteral("}") } },
+    };
+}
+
 } // namespace
 
 Llm::Llm(QObject *parent)
@@ -169,25 +188,44 @@ void Llm::setAvailable(bool available)
     else if (m_wanted)
         m_probe.start();
     emit availableChanged();
+    if (available)
+        warmCommands();
+}
+
+// Has the model read the command examples, so the next command costs only
+// its words: 7-8 s saved on the RK3576, which reads a long prompt slowly.
+// Sent when the model comes up and after each conversation, while the answer
+// is still being spoken. A command that comes meanwhile waits for it, which
+// is no longer than reading the examples itself would take.
+void Llm::warmCommands()
+{
+    if (!m_available || m_warm)
+        return;
+    QJsonObject body = commandBody(QStringLiteral("Hello"));
+    body.insert(QStringLiteral("max_tokens"), 1);
+    m_warm = m_net->post(request(QStringLiteral("/api/chat")), QJsonDocument(body).toJson(QJsonDocument::Compact));
+    QNetworkReply *reply = m_warm;
+    QElapsedTimer took;
+    took.start();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, took] {
+        reply->deleteLater();
+        if (reply == m_warm)
+            m_warm = nullptr;
+        if (reply->error() == QNetworkReply::NoError)
+            qCInfo(lcLlm) << "command examples read in" << took.elapsed() << "ms";
+        else
+            qCWarning(lcLlm) << "reading the command examples failed:" << reply->errorString();
+    });
 }
 
 void Llm::interpret(const QString &text)
 {
-    cancel();
+    abortReply();
     if (!m_available) {
         emit failed(QStringLiteral("unavailable"));
         return;
     }
-    const QString user = QStringLiteral("user"), assistant = QStringLiteral("assistant");
-    QJsonArray messages { turn(QStringLiteral("system"), QString::fromUtf8(SystemPrompt)) };
-    for (const auto &ex : Examples)
-        messages << turn(user, QString::fromUtf8(ex[0])) << turn(assistant, QString::fromUtf8(ex[1]));
-    messages << turn(user, text);
-    const QJsonObject body {
-        { QStringLiteral("messages"), messages },
-        { QStringLiteral("prefill"), QLatin1String(Prefill) },
-        { QStringLiteral("stop"), QJsonArray { QStringLiteral("}") } },
-    };
+    const QJsonObject body = commandBody(text);
     // The words only in verbose logging
     qCInfo(lcLlm) << "interpret" << text.size() << "characters";
     qCDebug(lcLlm) << "words" << text;
@@ -199,7 +237,7 @@ void Llm::interpret(const QString &text)
 
 void Llm::converse(const QString &text, const QString &context)
 {
-    cancel();
+    abortReply();
     if (!m_available) {
         emit failed(QStringLiteral("unavailable"));
         return;
@@ -233,6 +271,7 @@ void Llm::converse(const QString &text, const QString &context)
             streamed(reply);
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply] { conversationDone(reply); });
+    m_conversing = true;
     emit busyChanged();
 }
 
@@ -307,7 +346,10 @@ void Llm::conversationDone(QNetworkReply *reply)
     m_line.append('\n');
     streamed(reply);
     m_reply = nullptr;
+    m_conversing = false;
     emit busyChanged();
+    // The conversation's prompt replaced the command examples' on the model
+    warmCommands();
 
     if (m_answer.trimmed().isEmpty()) {
         if (!failedReply(reply))
@@ -344,12 +386,24 @@ bool Llm::failedReply(QNetworkReply *reply)
 
 void Llm::cancel()
 {
+    // A conversation stopped part way has still replaced the command
+    // examples' prompt on the model
+    if (abortReply())
+        warmCommands();
+}
+
+// Drops the request under way; true if it was a conversation
+bool Llm::abortReply()
+{
     if (!m_reply)
-        return;
+        return false;
+    const bool conversation = m_conversing;
+    m_conversing = false;
     QNetworkReply *reply = m_reply;
     m_reply = nullptr;
     reply->abort();
     emit busyChanged();
+    return conversation;
 }
 
 void Llm::finished(QNetworkReply *reply)

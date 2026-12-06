@@ -69,6 +69,12 @@ Dictation::Dictation(QObject *parent)
         || QGuiApplication::platformName() == QLatin1String("eglfs");
     m_available = wanted && QFileInfo::exists(m_whisper) && QFileInfo::exists(m_model);
     m_wav = qEnvironmentVariable("XDG_RUNTIME_DIR", QDir::tempPath()) + QStringLiteral("/dictation.wav");
+    // Four suits a board with four fast cores; the RK3576's A72s gain from
+    // its A53s too (7.9 s against 9.3 s for a sentence with q8_0)
+    bool ok = false;
+    const int threads = qEnvironmentVariableIntValue("GODWIT_WHISPER_THREADS", &ok);
+    if (ok && threads > 0)
+        m_threads = threads;
 }
 
 Dictation::~Dictation()
@@ -255,7 +261,7 @@ void Dictation::transcribe()
     // Whisper's own audio context and decoding. A context cut to the clip's
     // length, with greedy decoding, made it repeat short commands over and over
     w->start(m_whisper, { QStringLiteral("-m"), m_model, QStringLiteral("-f"), m_wav,
-                          QStringLiteral("-l"), QStringLiteral("en"), QStringLiteral("-t"), QStringLiteral("4"),
+                          QStringLiteral("-l"), QStringLiteral("en"), QStringLiteral("-t"), QString::number(m_threads),
                           QStringLiteral("-nt"), QStringLiteral("-np") });
 }
 

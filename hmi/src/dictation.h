@@ -12,7 +12,8 @@ class QProcess;
 //
 // Used on the head unit (eglfs) only, or with GODWIT_DICTATION=1. GODWIT_MIC
 // names the PipeWire source to record from; GODWIT_WHISPER and
-// GODWIT_WHISPER_MODEL override where whisper-cli and its model are.
+// GODWIT_WHISPER_MODEL override where whisper-cli and its model are, and
+// GODWIT_WHISPER_THREADS how many threads it uses (default 4).
 class Dictation : public QObject
 {
     Q_OBJECT
@@ -56,6 +57,7 @@ private:
     bool m_available = false;
     QString m_whisper;
     QString m_model;
+    int m_threads = 4;
     QString m_wav;
     QString m_state = QStringLiteral("idle");
     double m_level = 0;

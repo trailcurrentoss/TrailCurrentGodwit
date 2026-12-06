@@ -236,12 +236,20 @@ Godwit board.
 
 The language model turns a spoken request into one of the HMI's commands
 (directions, a call, a text, the radio, music) written as JSON. The HMI checks
-every answer before acting on it. How it does that is in
+every answer before acting on it. A request that is no command, such as a
+question or "tell me a story", the model answers instead, spoken a sentence at
+a time as it is written. How it does that is in
 [llm/README.md](../../../llm/README.md).
 
 Whisper is built for the plainer processor cores of the RK3576. Its usual build
 needs instructions (dot product and half-precision maths) that the A72 and A53
-cores lack, so `recomputer-rk3576.conf` sets `WHISPER_ARM_ARCH`.
+cores lack, so `recomputer-rk3576.conf` sets `WHISPER_ARM_ARCH`. Without
+half-precision maths the usual model, whose weights are half precision, is
+slow there, so the RK3576 also takes the 8-bit copy of the same model
+(`WHISPER_MODEL`) and transcribes on all eight cores (`WHISPER_THREADS`).
+Measured on 5 Dec 2026, a sentence took 7.9 s instead of 15.4 s, with the
+same words heard. The RK3588 keeps the usual model and four threads, at
+about 3.7 s.
 
 ### Why Qwen3 1.7B
 

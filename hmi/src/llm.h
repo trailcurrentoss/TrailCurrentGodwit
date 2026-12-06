@@ -68,6 +68,8 @@ signals:
 
 private:
     void probe();
+    void warmCommands();
+    bool abortReply();
     QNetworkRequest request(const QString &path) const;
     void finished(QNetworkReply *reply);
     void streamed(QNetworkReply *reply);
@@ -81,6 +83,10 @@ private:
     QString m_base;
     QNetworkAccessManager *m_net = nullptr;
     QPointer<QNetworkReply> m_reply;
+    // m_reply is a conversation
+    bool m_conversing = false;
+    // The command examples being read ahead of the next command
+    QPointer<QNetworkReply> m_warm;
     // Asks the server whether it is up until it is
     QTimer m_probe;
 
