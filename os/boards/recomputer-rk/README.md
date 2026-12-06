@@ -227,6 +227,62 @@ The `recomputer-dsi-7inch` feature turns this on. It is in both boxes' default
 features (`boards/recomputer-rk3588/board.env` and
 `boards/recomputer-rk3576/board.env`).
 
+### Fixed: display errors on the RK3588 (6 Dec 2026)
+
+**What was wrong.** On the RK3588 the kernel log filled with
+`rockchip-vop2 fdd90000.vop: [drm:vop2_isr] *ERROR* POST_BUF_EMPTY irq err at vp3 line 23`
+about 175 times a second (about three times a frame, with thousands more
+"callbacks suppressed"), from the moment the screen first lit at 2.4 s, long
+before the HMI started. The picture looked normal, but the display
+controller (the VOP) was running out of pixels to hand the DSI output at the
+top of every frame (lines 23–26 are the first visible lines), and every
+error was an interrupt and a log line.
+
+**Why.**
+
+1. The screen's driver (`panel-raspberrypi-touchscreen.c`) asks for H
+   800 / 801 / 806 / 854 at 26 MHz: a 1-pixel front porch, a 5-pixel sync
+   and an 854-pixel line.
+2. Rockchip's DSI driver (`dw-mipi-dsi2-rockchip.c`, `mode_valid`) raises
+   any horizontal region under 4 pixels to 4, a known limit of the DSI
+   block. That gives H 800 / 804 / 809 / 857.
+3. On the RK3588 the VOP feeds the DSI host **4 pixels per clock** (its
+   `mipi_pixclk` is a quarter of the pixel clock). The VOP driver
+   (`rockchip_drm_vop2.c`, `vop2_crtc_mode_fixup`) aligns the active width
+   to 4 pixels, but not the sync or the line total. A 5-pixel sync and an
+   857-pixel line don't divide into 4-pixel steps, and the VOP's output
+   buffer underflowed every frame.
+
+Checked and ruled out on the way: the clock (the mode asks for 26 MHz and the
+VOP makes 25.826 MHz, but the DSI host's line timing registers show it uses
+the same 25.827 MHz), and memory bandwidth (800 × 480 is trivial for this
+chip).
+
+**The fix.** `0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch`
+(in `recipes-kernel/linux/files/`) rounds the sync start, sync end and line
+total up to 4 pixels for RK3588 MIPI outputs only. For this screen that is H
+800 / 804 / 812 / 860 at the same clock, 59.38 Hz instead of 59.59 Hz. The DSI
+host copies the same adjusted mode for its own line timing, so both sides
+agree. HDMI, DisplayPort and the RK3576 are not affected.
+
+**Result.** No `POST_BUF_EMPTY` at all after a reboot (against about 175 a
+second before). The picture, motion and touch looked unchanged on the bench
+screen.
+
+**How to check a box.**
+
+```sh
+dmesg | grep -c POST_BUF_EMPTY                       # 0 with the fix
+grep -A8 "Video Port3" /sys/kernel/debug/dri/0/summary
+```
+
+In the summary, `H:` is the mode as asked for and `Fixed H:` is what the VOP
+runs. With the fix, every `Fixed H:` value is a multiple of 4
+(`800 804 812 860`).
+
+The same reasoning applies to any DSI screen on the RK3588 whose horizontal
+timings are not multiples of 4.
+
 **Use it only with the screen connected.** With the feature on and no screen
 plugged in, the display system waits for the screen and HDMI does not come on
 either. For a box that only uses HDMI, build without the feature:
@@ -470,7 +526,7 @@ U-Boot ([u-boot/README.md](u-boot/README.md)) it shows the notice at
 | Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` from `files/wic`) and the system on partition 2. The first 16 MB stay empty. |
 | Graphics | Mesa with panfrost (`mesa.bbappend`). Panthor's firmware comes from `linux-firmware-mali-csffw-arch108`. |
 | Screen | `godwit-kms-config` (in meta-godwit) points the HMI at the card the screen is on. On these boxes the graphics chip is a separate card. |
-| DSI screen | The `recomputer-dsi-7inch` feature adds `<soc>-recomputer-dsi-7inch.dtsi` to the box's device tree. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. |
+| DSI screen | The `recomputer-dsi-7inch` feature adds `<soc>-recomputer-dsi-7inch.dtsi` to the box's device tree. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. On the RK3588, `0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch` aligns the DSI horizontal timing to 4 pixels, which stops the `POST_BUF_EMPTY` errors ([details](#fixed-display-errors-on-the-rk3588-6-dec-2026)). |
 | Wi-Fi and Bluetooth | AIC8800D80 recipes copied from Seeed's layer. `aic8800-bt.service` attaches Bluetooth. |
 | GPS | A udev rule makes `/dev/gnss-i2c` for the receiver on I2C3. |
 | CAN | On the RK3576, the chip's own CAN FD controllers, named for Settings › CAN by `can-ports-rk3576`. |

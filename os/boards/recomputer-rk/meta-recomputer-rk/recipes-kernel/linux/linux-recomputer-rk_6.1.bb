@@ -21,6 +21,7 @@ SRC_URI = " \
     file://seeed/0003-fiq-debugger-lossless-tty-wake.patch \
     file://seeed/0005-drm-getunique-guard-against-null-master.patch \
     file://0001-input-edt-ft5x06-poll-without-an-interrupt.patch \
+    file://0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch \
     file://seeed/${RECOMPUTER_SOC}-${RECOMPUTER_BOARD}.dts \
     file://seeed/${RECOMPUTER_BOARD}-cam.dtsi \
     file://${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dts \

@@ -1,0 +1,61 @@
+Godwit boot-speed changes to Seeed's reComputer RK3576 U-Boot
+
+Applied on top of Radxa's U-Boot (next-dev-v2024.10) with Seeed's Armbian
+patch set for recomputer-rk3576-devkit. U-Boot only: Linux still brings up
+every USB port and PCIe slot (the NVMe and the miniPCIe slot) from its own
+device tree.
+
+Seeed's RK3576 U-Boot already leaves out the USB-stick scan at board init
+(CONFIG_ROCKCHIP_USB_BOOT) and brings up one PCIe controller, the NVMe's,
+so the RK3588's device tree change is not needed here.
+
+- rockchip-common.h: NVMe first in boot_targets; USB, SD and the rest stay
+  as fallbacks that run only if the NVMe boot fails. Before, the boot menu
+  ran "usb start" before looking at the NVMe.
+- pcie_dw_rockchip.c: after link-up wait 100 ms (the PCIe spec minimum
+  before configuration requests at >5 GT/s) instead of a flat 1 s.
+- defconfig: CONFIG_BOOTSTAGE_PRINTF_TIMESTAMP, so every console line
+  carries a time.
+
+diff --git a/configs/recomputer-rk3576-devkit_defconfig b/configs/recomputer-rk3576-devkit_defconfig
+index 3a1a583..c66ce79 100644
+--- a/configs/recomputer-rk3576-devkit_defconfig
++++ b/configs/recomputer-rk3576-devkit_defconfig
+@@ -248,4 +248,5 @@ CONFIG_RK_AVB_LIBAVB_USER=y
+ CONFIG_ID_EEPROM=y
+ CONFIG_ENV_IS_IN_BLK_DEV=y
+ CONFIG_SPI_FLASH_PUYA=y
+-CONFIG_CMD_I2C=y
+\ No newline at end of file
++CONFIG_CMD_I2C=y
++CONFIG_BOOTSTAGE_PRINTF_TIMESTAMP=y
+diff --git a/drivers/pci/pcie_dw_rockchip.c b/drivers/pci/pcie_dw_rockchip.c
+index 10aa0fa..e8bbfa3 100644
+--- a/drivers/pci/pcie_dw_rockchip.c
++++ b/drivers/pci/pcie_dw_rockchip.c
+@@ -583,8 +583,8 @@ static int rk_pcie_link_up(struct rk_pcie *priv, u32 cap_speed)
+ 			dev_info(priv->dev, "PCIe Link up, LTSSM is 0x%x\n",
+ 				 rk_pcie_readl_apb(priv, PCIE_CLIENT_LTSSM_STATUS));
+ 			rk_pcie_debug_dump(priv);
+-			/* Link maybe in Gen switch recovery but we need to wait more 1s */
+-			msleep(1000);
++			/* PCIe r4.0 6.6.1: wait 100 ms after link training before config requests */
++			msleep(100);
+ 			return 0;
+ 		}
+ 
+diff --git a/include/configs/rockchip-common.h b/include/configs/rockchip-common.h
+index 0d78037..f467f1f 100644
+--- a/include/configs/rockchip-common.h
++++ b/include/configs/rockchip-common.h
+@@ -119,9 +119,9 @@
+ #endif
+ 
+ #define BOOT_TARGET_DEVICES(func) \
++	BOOT_TARGET_NVME(func) \
+ 	BOOT_TARGET_USB(func) \
+ 	BOOT_TARGET_SD(func) \
+-	BOOT_TARGET_NVME(func) \
+ 	BOOT_TARGET_SCSI(func) \
+ 	BOOT_TARGET_EMMC(func) \
+ 	BOOT_TARGET_MTD(func) \

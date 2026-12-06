@@ -21,6 +21,7 @@ Files:
 | File | What it is |
 |---|---|
 | `0001-godwit-boot-speed-rk3588.patch` | The four changes, applied on top of Seeed's U-Boot |
+| `0001-godwit-boot-speed-rk3576.patch` | The same for the RK3576, without the device tree change (see [The RK3576](#the-rk3576)) |
 | `build-u-boot.sh` | Fetches the exact sources Seeed built from, applies the patch, builds, and packages the image for the flash |
 
 ## How the box starts
@@ -132,7 +133,7 @@ it is the only copy of the box's factory firmware. `agl/` is ignored by git.
 ### 2. Build
 
 ```
-boards/recomputer-rk/u-boot/build-u-boot.sh \
+boards/recomputer-rk/u-boot/build-u-boot.sh --board recomputer-rk3588 \
     --atf-from agl/firmware/recomputer-rk3588/spi-backup.bin
 ```
 
@@ -142,12 +143,12 @@ The script:
 2. fetches Seeed's patches, defconfig and U-Boot device tree from Armbian's
    build tree at commit `b5f8dae9` and applies them (it skips one RK3566
    host-tool patch that is already in Radxa's tree);
-3. applies `0001-godwit-boot-speed-rk3588.patch`;
+3. applies `0001-godwit-boot-speed-rk3588.patch` (or `-rk3576`);
 4. builds `u-boot-nodtb.bin` and `u-boot.dtb`;
-5. copies the three ARM Trusted Firmware parts out of the backup, checking
-   each against the SHA-256 the old image recorded for it, and packs them with
-   the new U-Boot into `u-boot-godwit.itb` (`mkimage -E -B 0x200`, the same
-   layout as Seeed's);
+5. reads the layout of the box's own FIT image from the backup, copies the
+   ARM Trusted Firmware parts out of it, checking each against the SHA-256
+   the old image recorded for it, and packs them with the new U-Boot into
+   `u-boot-godwit.itb` (`mkimage -E -B 0x200`, the same layout as Seeed's);
 6. writes `u-boot-godwit-spi-region.bin`: that image padded with 0xff to
    cover the old one, in whole 4 KB flash blocks.
 
@@ -237,15 +238,19 @@ says `Trying to boot from MTD2`.
 
 ## The RK3576
 
-Not done yet. Seeed's RK3576 U-Boot has neither the start-up USB-stick scan
-nor the extra PCIe slots: its defconfig doesn't set
-`CONFIG_ROCKCHIP_USB_BOOT`, and its device tree enables one PCIe controller,
-the NVMe's. It does still have USB first in the boot order (with
-`CONFIG_CMD_USB=y`, the boot menu runs `usb start` before reaching the NVMe)
-and the same 1 s wait after the NVMe link. Its U-Boot took about 3.2 s; the
-same two changes should bring that under 1 s, about 2–2.5 s off its 11.7–13 s.
-It needs its own patch (RK3576 device tree and defconfig) and a measurement
-with the boot log.
+Seeed's RK3576 U-Boot has neither the start-up USB-stick scan nor the extra
+PCIe slots: its defconfig doesn't set `CONFIG_ROCKCHIP_USB_BOOT`, and its
+device tree enables one PCIe controller, the NVMe's (the box's miniPCIe slot
+is left to Linux, with or without this change). It does still have USB first
+in the boot order (with `CONFIG_CMD_USB=y`, the boot menu runs `usb start`
+before reaching the NVMe) and the same 1 s wait after the NVMe link.
+
+`0001-godwit-boot-speed-rk3576.patch` therefore makes only those two changes,
+plus the timestamps; there is no device tree change. Build it with
+`--board recomputer-rk3576` and follow the same steps, with
+`agl/firmware/recomputer-rk3576/` in place of the RK3588's folder. Its U-Boot
+took about 3.2 s; expected after the change: under 1 s, about 2–2.5 s off its
+11.7–13 s cold start. Not yet tested on the box.
 
 ## Where the sources come from
 

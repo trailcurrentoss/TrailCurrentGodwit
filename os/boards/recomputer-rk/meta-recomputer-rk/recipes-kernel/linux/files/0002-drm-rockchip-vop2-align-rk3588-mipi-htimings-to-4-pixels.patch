@@ -1,0 +1,40 @@
+drm/rockchip: vop2: 4-pixel align RK3588 MIPI horizontal timing
+
+On RK3588 the video port feeds the MIPI DSI host 4 pixels per dclk_core
+cycle (mipi_pixclk = dclk / 4). vop2_crtc_mode_fixup() aligns hactive to
+4 pixels but leaves hsync and htotal as they are. The Raspberry Pi 7"
+touch panel (and its clones) end up with hsync 5 and htotal 857 once the
+DSI host raises the 1-pixel HFP to its 4-pixel minimum, and the video
+port then raises POST_BUF_EMPTY about three times a frame.
+
+Round hsync_start, hsync_end and htotal up to 4 pixels for RK3588 MIPI
+outputs. The DSI host copies this adjusted mode for its own line timing,
+so both sides stay consistent; the refresh rate drops by under 0.4%.
+
+Upstream-Status: Pending
+
+diff --git a/drivers/gpu/drm/rockchip/rockchip_drm_vop2.c b/drivers/gpu/drm/rockchip/rockchip_drm_vop2.c
+index a19633c69..0557edf0c 100644
+--- a/drivers/gpu/drm/rockchip/rockchip_drm_vop2.c
++++ b/drivers/gpu/drm/rockchip/rockchip_drm_vop2.c
+@@ -11029,6 +11029,20 @@ static bool vop2_crtc_mode_fixup(struct drm_crtc *crtc,
+ 		}
+ 	}
+ 
++	/*
++	 * RK3588 MIPI DSI: the VP sends 4 pixels per dclk_core cycle (mipi_pixclk
++	 * is dclk / 4), so the horizontal sync and total must be 4-pixel aligned
++	 * like hactive. Unaligned timings, such as the Raspberry Pi 7" panel's
++	 * (hsync 5, htotal 857 once the DSI host raises HFP to 4), underflow the
++	 * post buffer every frame (POST_BUF_EMPTY). The DSI host takes its
++	 * timing from this adjusted mode, so both sides stay consistent.
++	 */
++	if (vop2->version == VOP_VERSION_RK3588 && output_if_is_mipi(vcstate->output_if)) {
++		adj_mode->crtc_hsync_start = ALIGN(adj_mode->crtc_hsync_start, 4);
++		adj_mode->crtc_hsync_end = ALIGN(adj_mode->crtc_hsync_end, 4);
++		adj_mode->crtc_htotal = ALIGN(adj_mode->crtc_htotal, 4);
++	}
++
+ 	if (vop2->version == VOP_VERSION_RK3576) {
+ 		/*
+ 		 * For RK3576 YUV420 output, hden signal introduce one cycle delay,
