@@ -14,6 +14,8 @@ measurements. Add a row whenever a board is measured again.
 | Seeed reComputer RK3576, with the SELinux reload fix and the language model | 13 s, by stopwatch from a cold power-on | 5 Dec 2026 | Map only, demo media, Qwen3 1.7B |
 | Seeed reComputer RK3588, with the SELinux reload fix and the update stamps | 9 s, by stopwatch from a restart | 5 Dec 2026 | Map, routing, demo media, Qwen3 1.7B |
 | Seeed reComputer RK3588, the same | 22.7 s, by stopwatch from a cold power-on | 5 Dec 2026 | The same |
+| Seeed reComputer RK3588, the same, Seeed's U-Boot | 20 s, by stopwatch from a cold power-on | 6 Dec 2026 | The same |
+| Seeed reComputer RK3588, with Godwit's U-Boot in the SPI flash | **8.5 s**, by stopwatch from a cold power-on | 6 Dec 2026 | The same |
 | Raspberry Pi 5 | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 | Radxa Dragon Q6A | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 
@@ -183,6 +185,10 @@ start spends **about 12 s before the kernel's clock starts**, against about
 Where those 12 s go (the power-on circuit, the boot ROM or memory training) no
 log on the box can show; the debug serial console can.
 
+This was found on 6 Dec 2026 (next section): the time was U-Boot's, and the
+6 Dec boot log shows the kernel's clock does count it. Why the 5 Dec cold
+start showed Linux starting at 2.98 s on that clock is not known.
+
 The same cold start also logged:
 
 - `rtc-pcf8563 6-0051: hctosys: unable to read the hardware clock`: the clock
@@ -190,12 +196,54 @@ The same cold start also logged:
 - `FAT-fs (nvme0n1p1): Volume was not properly unmounted`: the boot partition
   was marked dirty at the previous power-off.
 
+## The RK3588's firmware, 6 Dec 2026: 20 s to 8.5 s
+
+The 12 s were U-Boot's. With the kernel option `CONFIG_PSTORE_BOOT_LOG` the
+box shows U-Boot's own console log after every boot, with no serial cable
+(`/sys/fs/pstore/boot-log-ramoops-0`). On a cold power-on with Seeed's
+U-Boot, Linux started at 12.6 s on the kernel's clock, and the log showed
+why:
+
+- Seeed's U-Boot looks for a USB stick to boot from at every start
+  (`CONFIG_ROCKCHIP_USB_BOOT`), bringing up all six USB host controllers.
+- It trains all four PCIe links, the NVMe's and three it never uses (the two
+  Ethernet chips and the second M.2 socket): 0.7 s for each empty slot, and a
+  flat 1 s sleep after each link that comes up. About 4.4 s in all.
+- Its boot order puts USB before the NVMe.
+- It does not set up the HDMI ports at all.
+
+Godwit's U-Boot is Seeed's, rebuilt from the same sources with those three
+things changed in U-Boot only (Linux still brings up every port and slot).
+Tested first from a microSD card, then written to the SPI flash:
+
+| | Seeed's U-Boot | Godwit's U-Boot, microSD test | Godwit's U-Boot, SPI flash |
+|---|---|---|---|
+| Boot ROM, memory training, SPL | 0.9 s | 1.3 s | 0.9 s |
+| U-Boot, start to "Starting kernel" | about 12.5 s | 0.70 s | 0.75 s |
+| HMI started, kernel's clock | about 17 s | 4.2 s | 4.4 s |
+| Power-on to the notice, by stopwatch | 20 s | 12 s | **8.5 s** |
+
+How it was found, the changes, and step-by-step instructions to build, test
+and write it are in
+[boards/recomputer-rk/u-boot/README.md](../boards/recomputer-rk/u-boot/README.md).
+
+**The kernel's clock on these boxes** starts near zero when U-Boot starts
+(U-Boot's own timestamps begin at 0.08 s, and the kernel's log carries on from
+U-Boot's last one). So it counts U-Boot's time, but not the boot ROM, memory
+training or SPL before it, about 0.9 s.
+
+The RK3576's U-Boot doesn't have the USB-stick scan or the extra PCIe slots,
+but it does scan USB before the NVMe and sleeps 1 s after the NVMe link. Its
+U-Boot takes about 3.2 s; the same changes should save about 2–2.5 s there.
+Not done yet.
+
 ## Before Linux starts: each board's firmware
 
 Every board runs its maker's firmware first. The firmware wakes the chip,
-sets up the memory, finds the drive, and hands over to Linux. Godwit can't
-change this part on any of the boards, but it differs a lot between them,
-and it is part of every stopwatch reading.
+sets up the memory, finds the drive, and hands over to Linux. It differs a
+lot between boards, and it is part of every stopwatch reading. Godwit now
+replaces U-Boot on the RK3588 (above); the other boards still run their
+maker's firmware unchanged.
 
 | | Radxa Dragon Q6A | Raspberry Pi 5 and CM5 | Seeed reComputer RK3576 and RK3588 |
 |---|---|---|---|
@@ -203,7 +251,7 @@ and it is part of every stopwatch reading.
 | What runs, in order | Qualcomm's boot ROM, Qualcomm's early loaders (they set up the memory), then **UEFI**, then **systemd-boot** from the drive | The boot ROM, then the **EEPROM bootloader**, which loads Linux itself | Rockchip's boot ROM, a memory set-up step, ARM Trusted Firmware, then **U-Boot** |
 | How it finds the drive | UEFI starts its own drivers for every kind of storage and USB, looks for a bootable drive, and starts systemd-boot from it. systemd-boot then loads Linux. | The bootloader tries each place in its boot order. A Pi 5 tries the microSD card before NVMe by default (`0xf461`), so with no card it checks the empty slot first. | U-Boot reads a short text file (`extlinux.conf`) from the NVMe drive and loads Linux. Seeed's firmware tries the microSD card first, so the card stays out. |
 | Boot menu | systemd-boot, set to wait 0 s; press a key to see it | None | None; `extlinux.conf` waits 0 s |
-| Measured so far | Not yet | Not yet | Linux starts when the kernel's clock reads 3.2 s (RK3576) and 2.9–3.0 s (RK3588). Before that clock starts, on a cold power-on: about 5 s (RK3576) and about 12 s (RK3588) |
+| Measured so far | Not yet | Not yet | Linux starts when the kernel's clock reads 3.2 s (RK3576). RK3588: 12.6 s with Seeed's U-Boot, 0.75 s with Godwit's. That clock starts with U-Boot; about 0.9 s of boot ROM, memory training and SPL come before it |
 
 In plain terms:
 
@@ -216,16 +264,17 @@ In plain terms:
   bootloader in between (Godwit turns AGL's U-Boot off on these boards).
   What can cost it time is the boot order: each place it tries and finds
   empty adds a delay before it gets to the NVMe drive.
-- **U-Boot (Seeed's Rockchip boxes)** is a small, single-purpose loader. It
-  reads one short file from the drive and starts Linux, with no menu and no
-  second bootloader. On the RK3576 Linux is running when the kernel's clock
-  reads 3.2 s.
+- **U-Boot (Seeed's Rockchip boxes)** is a small loader. It reads one short
+  file from the drive and starts Linux, with no menu and no second
+  bootloader. Seeed's build also scans USB and trains every PCIe link first,
+  which cost the RK3588 about 12 s; Godwit's build skips that in U-Boot.
 
-**What the logs can and can't show.** On the RK3576 the kernel's clock
-already reads 3.2 s when Linux starts, so it counts most of the firmware
-time. It still misses whatever happens before that clock starts, such as
-the power supply settling and the boot ROM's first steps. That is why the
-stopwatch reads more than the logs. On the Pi 5 and the Q6A it is not yet
+**What the logs can and can't show.** On the reComputers the kernel's clock
+starts with U-Boot, so it counts U-Boot's time. It misses the power supply
+settling, the boot ROM, memory training and the SPL (about 0.9 s). That is
+part of why the stopwatch reads more than the logs. U-Boot's own log, with
+those earlier stages, is in `/sys/fs/pstore/boot-log-ramoops-0` (kernel
+option `CONFIG_PSTORE_BOOT_LOG`). On the Pi 5 and the Q6A it is not yet
 known whether their kernel clocks count the firmware time at all, so their
 firmware can only be timed by stopwatch until that is checked.
 
@@ -268,9 +317,8 @@ None of the boards has been timed with the same data on its drive yet.
   includes the firmware time, as the RK3576's does.
 - On a board with search installed, boot once with `photon.service`
   stopped from starting, and compare.
-- Capture a cold power-on of each reComputer on the debug serial console
-  (1,500,000 baud, with a timestamp on every line), to see where the RK3588's
-  12 s before Linux go, against the RK3576's 5 s.
+- RK3576: deploy a kernel with `CONFIG_PSTORE_BOOT_LOG`, read its U-Boot
+  log, and port Godwit's U-Boot changes (NVMe first, 100 ms after the link).
 - Time the RK3576 cold again now it has the update stamps.
 - Time the RK3576 again with the same data as the others, if a larger drive
   is fitted.

@@ -162,6 +162,12 @@ The HMI is built for touch and the dials. It hides the mouse pointer and does
 not use a keyboard, so with only a mouse and keyboard it looks frozen. Work on
 it over SSH instead.
 
+**RK3588: replace U-Boot for a faster start (optional, recommended).** Seeed's
+U-Boot spends about 12 s scanning USB and PCIe before it starts Linux.
+Godwit's rebuild of it starts Linux in under a second and brings the cold
+start from 20 s to 8.5 s. It goes in the box's SPI flash, not on the drive,
+so it is done once per box: see [u-boot/README.md](u-boot/README.md).
+
 ### 4. Connect over SSH
 
 Find the box's address in your router's list of connected devices. It is
@@ -439,10 +445,12 @@ model zoo has a Whisper example for both chips. Not tried yet.
 
 ### Boot
 
-With the boot fixes, the RK3588 starts the HMI 4.4 s into the kernel's clock
-and showed the notice 9 s after a restart, but 22.7 s from a cold power-on,
-about 12 s of it before Linux's clock starts. The RK3576 took 13 s cold.
-Details in [boot-time.md](../../docs/boot-time.md#the-rk3588-5-dec-2026).
+With the boot fixes, the RK3588 starts the HMI 4.4 s into the kernel's clock.
+From a cold power-on it showed the notice at 20–22.7 s with Seeed's U-Boot,
+which spent about 12 s scanning USB and training PCIe links. With Godwit's
+U-Boot ([u-boot/README.md](u-boot/README.md)) it shows the notice at
+**8.5 s**. The RK3576 took 13 s cold. Details in
+[boot-time.md](../../docs/boot-time.md#the-rk3588s-firmware-6-dec-2026-20-s-to-85-s).
 
 ### Other findings
 
@@ -457,6 +465,7 @@ Details in [boot-time.md](../../docs/boot-time.md#the-rk3588-5-dec-2026).
 | Area | What and how |
 |---|---|
 | Kernel | `linux-recomputer-rk`, Linux 6.1 from Rockchip, through Armbian's `linux-rockchip` tree (branch `rk-6.1-rkr7.2`), at the commit Seeed's own Yocto layer uses. It has the NPU driver. Seeed's board device trees and console patches are in `files/seeed/` (MIT licence). |
+| U-Boot (RK3588, SPI flash) | Not part of the image. `u-boot/` rebuilds Seeed's U-Boot with NVMe first, no USB-stick scan, only the NVMe's PCIe slot, and a 100 ms wait after the link; written once per box ([u-boot/README.md](u-boot/README.md)). The kernel's `CONFIG_PSTORE_BOOT_LOG` shows U-Boot's log in `/sys/fs/pstore`. |
 | Device tree | `<soc>-recomputer-<soc>-godwit.dts` adds Godwit's changes to Seeed's tree: panthor on the RK3588, I2C3 for GPS, and the RK3576's two CAN ports on the header. |
 | Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` from `files/wic`) and the system on partition 2. The first 16 MB stay empty. |
 | Graphics | Mesa with panfrost (`mesa.bbappend`). Panthor's firmware comes from `linux-firmware-mali-csffw-arch108`. |
@@ -484,7 +493,8 @@ Details in [boot-time.md](../../docs/boot-time.md#the-rk3588-5-dec-2026).
   [Whisper on the processor](#whisper-on-the-processor)).
 - **Hardware video decoding** for the HMI's video player.
 - **The real-time clock** on the RK3588 (unreadable after a cold start).
-- **The RK3588's cold start.** About 12 s pass before Linux's clock starts,
-  against about 5 s on the RK3576. The debug serial console will show where.
+- **Godwit's U-Boot on the RK3576.** Its U-Boot also scans USB before the
+  NVMe and sleeps 1 s after the NVMe link; porting the RK3588 changes should
+  save about 2 s ([u-boot/README.md](u-boot/README.md#the-rk3576)).
 - **A more accurate model for answers on the RK3576,** if wanted, kept off the
   command path ([llm/README.md](../../../llm/README.md#the-two-rockchip-npus)).
