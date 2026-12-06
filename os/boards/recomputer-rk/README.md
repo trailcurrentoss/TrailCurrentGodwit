@@ -394,8 +394,9 @@ What changed: Whisper's 8-bit model on all eight cores (below), and the HMI
 reading the language model's command examples ahead of time
 ([llm/README.md](../../../llm/README.md#commands)).
 
-On the RK3588 the first three steps took about 3.8 s, 1–3 s and 1.5–2 s,
-before the HMI that reads the examples ahead was installed there.
+On the RK3588 the same steps take about 3.8 s, 0.5–1.4 s (3.7 s right after
+a conversation, before the examples were read ahead), 1.5–2 s and a fraction
+of a second.
 
 ### Whisper on the processor
 

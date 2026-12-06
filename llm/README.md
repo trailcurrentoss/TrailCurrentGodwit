@@ -55,9 +55,9 @@ time. RKLLM keeps its work on the last prompt it read, and reuses it for a new
 prompt that starts the same way, so only the driver's words cost anything. A
 conversation's prompt replaces that work, so the HMI reads the examples again
 (`Llm::warmCommands()`, one token of answer) when the model comes up and after
-every conversation, while the answer is still being spoken. On the RK3576,
-which reads a long prompt slowly, that is the difference between 7–8 s and
-0.6–1.2 s for a command.
+every conversation, while the answer is still being spoken. That is the
+difference between 7–8 s and 0.6–1.2 s for a command on the RK3576, and
+between 3.7 s and 0.5–1.4 s on the RK3588.
 
 ### Conversation
 
@@ -187,8 +187,8 @@ to spare. Measured on the bench on 5 Dec 2026:
 | Model loaded and ready after the service starts | 2.6–4.6 s | 2.8–2.9 s |
 | First word of an answer | 0.25 s | 0.35 s |
 | Writing speed | about 11 tokens/s | about 10 tokens/s |
-| Command, examples already read | 0.2–1 s | 0.6–1.2 s |
-| Command, examples read first | 2–3 s | 7.4–8.3 s |
+| Command, examples already read | 0.5–1.4 s | 0.6–1.2 s |
+| Command, examples read first | 3.7 s (4.7 s while the box is still starting) | 7.4–8.3 s |
 | Memory: the service | not measured | 1.29 GB, of which 0.95 GB is the NPU's buffers |
 | Memory: whole box at start, HMI running | 2.8 GB | 2.0 GB |
 
