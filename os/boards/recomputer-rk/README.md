@@ -37,8 +37,8 @@ These figures come from Seeed's product pages and documentation, checked on
 | Expansion | 40-pin header, miniPCIe slot, nano SIM slot | 40-pin header (I2C, UART, SPI, CAN, PWM), miniPCIe slot, nano SIM slot |
 | Audio | ES8311 codec (in Seeed's device tree) | 3.5 mm headset jack with mic; ES8311 codec |
 | Clock | PCF8563 real-time clock (in Seeed's device tree) | PCF8563 real-time clock, 2-pin battery header |
-| Power in | 9–19 V DC. A 12 V 3 A adapter is in the box. | 9–19 V DC. A 12 V 3 A adapter is in the box. |
-| Working temperature | 0–55 °C | 0–60 °C |
+| Power in | 9-19 V DC. A 12 V 3 A adapter is in the box. | 9-19 V DC. A 12 V 3 A adapter is in the box. |
+| Working temperature | 0-55 °C | 0-60 °C |
 | Size | 122 × 92 × 54 mm | 122 × 92 × 54 mm |
 | Cooling | Heatsink and fan | Heatsink and fan |
 | As shipped | Armbian on a 32 GB microSD card | Armbian on a 32 GB microSD card |
@@ -56,7 +56,7 @@ Things to know:
 - **No eMMC.** The RK3576-40 on the bench has no eMMC: the chip's eMMC
   controller starts, but no card answers it (checked 5 Dec 2026). Godwit
   boots from NVMe on both boxes.
-- **Power.** 9–19 V is not a vehicle supply. A 12 V system reaches 14.4 V while
+- **Power.** 9-19 V is not a vehicle supply. A 12 V system reaches 14.4 V while
   charging and spikes much higher when the engine is cranked or a load drops
   off. In a vehicle, feed the box through a regulated supply that rides through
   those events.
@@ -95,7 +95,7 @@ TrailCurrent earns a small commission, at no extra cost to you):
   an NVMe drive.
 - An M.2 2280 NVMe drive (not SATA) and a USB NVMe enclosure, to write the
   drive from the build computer.
-- A 9–19 V DC supply. The 12 V adapter in the box is fine on the bench.
+- A 9-19 V DC supply. The 12 V adapter in the box is fine on the bench.
 - A screen: HDMI, or the 7" DSI touch screen. Touch and the
   USB dials control the HMI, as on the other boards.
 - An Ethernet cable to the network, for SSH.
@@ -162,11 +162,12 @@ The HMI is built for touch and the dials. It hides the mouse pointer and does
 not use a keyboard, so with only a mouse and keyboard it looks frozen. Work on
 it over SSH instead.
 
-**RK3588: replace U-Boot for a faster start (optional, recommended).** Seeed's
-U-Boot spends about 12 s scanning USB and PCIe before it starts Linux.
-Godwit's rebuild of it starts Linux in under a second and brings the cold
-start from 20 s to 8.5 s. It goes in the box's SPI flash, not on the drive,
-so it is done once per box: see [u-boot/README.md](u-boot/README.md).
+**Replace U-Boot for a faster start (optional, recommended).** Seeed's
+U-Boot scans USB and trains PCIe links before it starts Linux: about 12 s on
+the RK3588, about 3.5 s on the RK3576. Godwit's rebuild of it brings the cold
+start from 20 s to 8.5 s on the RK3588 and from 11.7-13 s to 10.4 s on the
+RK3576. It goes in the box's SPI flash, not on the drive, so it is done once
+per box: see [u-boot/README.md](u-boot/README.md).
 
 ### 4. Connect over SSH
 
@@ -235,7 +236,7 @@ about 175 times a second (about three times a frame, with thousands more
 "callbacks suppressed"), from the moment the screen first lit at 2.4 s, long
 before the HMI started. The picture looked normal, but the display
 controller (the VOP) was running out of pixels to hand the DSI output at the
-top of every frame (lines 23–26 are the first visible lines), and every
+top of every frame (lines 23-26 are the first visible lines), and every
 error was an interrupt and a log line.
 
 **Why.**
@@ -280,8 +281,20 @@ In the summary, `H:` is the mode as asked for and `Fixed H:` is what the VOP
 runs. With the fix, every `Fixed H:` value is a multiple of 4
 (`800 804 812 860`).
 
-The same reasoning applies to any DSI screen on the RK3588 whose horizontal
-timings are not multiples of 4.
+**Other DSI screens.** The fix is in the display controller's driver, not
+in anything specific to this screen, so it covers any DSI screen on the
+RK3588 and nobody has to tune timings per screen. Timings that are already
+multiples of 4 pass through unchanged; others are padded by up to 3 pixels
+per line, which lowers the refresh rate by at most about 0.5 %. Not covered
+or not tested:
+
+- a screen with unusually strict timing that rejects the padding: give it a
+  mode that is already 4-pixel aligned;
+- dual-channel DSI (one large screen across both DSI outputs), where
+  Rockchip's DSI driver uses an 8-pixel minimum;
+- the RK3576, whose display controller is different and is not changed by
+  the patch. It shows no `POST_BUF_EMPTY` errors with this screen (checked
+  6 Dec 2026).
 
 **Use it only with the screen connected.** With the feature on and no screen
 plugged in, the display system waits for the screen and HDMI does not come on
@@ -429,8 +442,8 @@ Measured on the RK3576 with a log written every second:
 | Map on screen and music playing | 2.06 GB |
 | The same, while Whisper transcribed (full-size model) | 2.43 GB at the peak |
 
-The language model's service holds 1.26–1.29 GB of that, and the HMI
-250–340 MB. On the RK3588, with its larger model, 2.8 GB is in use once the
+The language model's service holds 1.26-1.29 GB of that, and the HMI
+250-340 MB. On the RK3588, with its larger model, 2.8 GB is in use once the
 HMI has started. There is no swap, and `/etc`, `/var` and `/tmp` are kept in
 memory.
 
@@ -456,8 +469,8 @@ What changed: Whisper's 8-bit model on all eight cores (below), and the HMI
 reading the language model's command examples ahead of time
 ([llm/README.md](../../../llm/README.md#commands)).
 
-On the RK3588 the same steps take about 3.8 s, 0.5–1.4 s (3.7 s right after
-a conversation, before the examples were read ahead), 1.5–2 s and a fraction
+On the RK3588 the same steps take about 3.8 s, 0.5-1.4 s (3.7 s right after
+a conversation, before the examples were read ahead), 1.5-2 s and a fraction
 of a second.
 
 ### Whisper on the processor
@@ -467,7 +480,7 @@ own settings:
 
 | Box | Model | Threads | Time |
 |---|---|---|---|
-| RK3588 | `base.en` (half precision) | 4 | 3.70–3.79 s |
+| RK3588 | `base.en` (half precision) | 4 | 3.70-3.79 s |
 | RK3576 | `base.en` | 4 (on the A72s, pinned or not) | 15.4 s |
 | RK3576 | `base.en` | 4 on the A53s | 35.0 s |
 | RK3576 | `base.en` | 8 | 12.7 s |
@@ -502,10 +515,11 @@ model zoo has a Whisper example for both chips. Not tried yet.
 ### Boot
 
 With the boot fixes, the RK3588 starts the HMI 4.4 s into the kernel's clock.
-From a cold power-on it showed the notice at 20–22.7 s with Seeed's U-Boot,
+From a cold power-on it showed the notice at 20-22.7 s with Seeed's U-Boot,
 which spent about 12 s scanning USB and training PCIe links. With Godwit's
 U-Boot ([u-boot/README.md](u-boot/README.md)) it shows the notice at
-**8.5 s**. The RK3576 took 13 s cold. Details in
+**8.5 s**. The RK3576 took 11.7-13 s cold, and 10.44 s with Godwit's U-Boot.
+Details in
 [boot-time.md](../../docs/boot-time.md#the-rk3588s-firmware-6-dec-2026-20-s-to-85-s).
 
 ### Other findings
@@ -521,7 +535,7 @@ U-Boot ([u-boot/README.md](u-boot/README.md)) it shows the notice at
 | Area | What and how |
 |---|---|
 | Kernel | `linux-recomputer-rk`, Linux 6.1 from Rockchip, through Armbian's `linux-rockchip` tree (branch `rk-6.1-rkr7.2`), at the commit Seeed's own Yocto layer uses. It has the NPU driver. Seeed's board device trees and console patches are in `files/seeed/` (MIT licence). |
-| U-Boot (RK3588, SPI flash) | Not part of the image. `u-boot/` rebuilds Seeed's U-Boot with NVMe first, no USB-stick scan, only the NVMe's PCIe slot, and a 100 ms wait after the link; written once per box ([u-boot/README.md](u-boot/README.md)). The kernel's `CONFIG_PSTORE_BOOT_LOG` shows U-Boot's log in `/sys/fs/pstore`. |
+| U-Boot (SPI flash) | Not part of the image. `u-boot/` rebuilds Seeed's U-Boot with NVMe first, a 100 ms wait after the PCIe link, and on the RK3588 no USB-stick scan and only the NVMe's PCIe slot; written once per box ([u-boot/README.md](u-boot/README.md)). The kernel's `CONFIG_PSTORE_BOOT_LOG` shows U-Boot's log in `/sys/fs/pstore`. |
 | Device tree | `<soc>-recomputer-<soc>-godwit.dts` adds Godwit's changes to Seeed's tree: panthor on the RK3588, I2C3 for GPS, and the RK3576's two CAN ports on the header. |
 | Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` from `files/wic`) and the system on partition 2. The first 16 MB stay empty. |
 | Graphics | Mesa with panfrost (`mesa.bbappend`). Panthor's firmware comes from `linux-firmware-mali-csffw-arch108`. |
@@ -549,8 +563,9 @@ U-Boot ([u-boot/README.md](u-boot/README.md)) it shows the notice at
   [Whisper on the processor](#whisper-on-the-processor)).
 - **Hardware video decoding** for the HMI's video player.
 - **The real-time clock** on the RK3588 (unreadable after a cold start).
-- **Godwit's U-Boot on the RK3576.** Its U-Boot also scans USB before the
-  NVMe and sleeps 1 s after the NVMe link; porting the RK3588 changes should
-  save about 2 s ([u-boot/README.md](u-boot/README.md#the-rk3576)).
+- **The RK3576's missing seconds.** With Godwit's U-Boot it shows the notice
+  at 10.4 s, but its logs account for only about 7 s; the rest is before
+  U-Boot or before the first frame reaches the screen
+  ([boot-time.md](../../docs/boot-time.md#the-rk3576-6-dec-2026)).
 - **A more accurate model for answers on the RK3576,** if wanted, kept off the
   command path ([llm/README.md](../../../llm/README.md#the-two-rockchip-npus)).

@@ -15,13 +15,15 @@ so the RK3588's device tree change is not needed here.
 - pcie_dw_rockchip.c: after link-up wait 100 ms (the PCIe spec minimum
   before configuration requests at >5 GT/s) instead of a flat 1 s.
 - defconfig: CONFIG_BOOTSTAGE_PRINTF_TIMESTAMP, so every console line
-  carries a time.
+  carries a time, and CONFIG_PSTORE, so U-Boot copies its console into
+  the kernel's ramoops boot-log area (/sys/fs/pstore/boot-log-ramoops-0),
+  as Seeed's RK3588 build already does.
 
 diff --git a/configs/recomputer-rk3576-devkit_defconfig b/configs/recomputer-rk3576-devkit_defconfig
-index 3a1a583..c66ce79 100644
+index 3a1a583..e1ec745 100644
 --- a/configs/recomputer-rk3576-devkit_defconfig
 +++ b/configs/recomputer-rk3576-devkit_defconfig
-@@ -248,4 +248,5 @@ CONFIG_RK_AVB_LIBAVB_USER=y
+@@ -248,4 +248,6 @@ CONFIG_RK_AVB_LIBAVB_USER=y
  CONFIG_ID_EEPROM=y
  CONFIG_ENV_IS_IN_BLK_DEV=y
  CONFIG_SPI_FLASH_PUYA=y
@@ -29,6 +31,7 @@ index 3a1a583..c66ce79 100644
 \ No newline at end of file
 +CONFIG_CMD_I2C=y
 +CONFIG_BOOTSTAGE_PRINTF_TIMESTAMP=y
++CONFIG_PSTORE=y
 diff --git a/drivers/pci/pcie_dw_rockchip.c b/drivers/pci/pcie_dw_rockchip.c
 index 10aa0fa..e8bbfa3 100644
 --- a/drivers/pci/pcie_dw_rockchip.c
