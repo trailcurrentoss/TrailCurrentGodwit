@@ -3,8 +3,11 @@
 The voice assistant's language model. When you say something the HMI's own
 phrases do not cover, the HMI (`hmi/src/llm.*`) passes your words to this
 service, and the model turns them into one of the HMI's commands, written as
-JSON. Nothing leaves the head unit, and the model runs on the board's NPU (the
-part of the chip built for AI), not on the processor's cores.
+JSON. When it is no command (a question, "tell me a bedtime story"), the HMI
+asks the model again, this time to answer, and speaks the answer a sentence at
+a time as it is written. Nothing leaves the head unit, and the model runs on
+the board's NPU (the part of the chip built for AI), not on the processor's
+cores.
 
 | Board | Model | NPU and runtime |
 |---|---|---|
@@ -24,17 +27,52 @@ POST /api/chat       {"messages": [{"role", "content"}], "prefill": "...", "stop
                      ->  {"response": "...", "done": true}
 ```
 
+Both POSTs also take:
+
+- `"max_tokens"`: how many tokens the answer may have. 96 if left out, at
+  most 512 (`MAX_TOKENS_LIMIT`).
+- `"stream": true`: the answer comes as it is written, one
+  `{"response": "<piece>", "done": false}` line per token, then a
+  `{"done": true}` line (or `{"error": "...", "done": true}`). Closing the
+  connection stops the model, so the NPU is free for the next request at once.
+
 It loads the NPU runtime once with ctypes (`libGenie.so` on the Q6A,
 `librkllmrt.so` on the reComputers) and keeps the model in memory, so a
-request costs only its own words. Standard library only.
+request costs only its own words. Standard library only. It serves one
+request at a time; others wait their turn.
 
-The HMI uses `/api/chat`. A 1B model given rules alone rambles: it wraps the
-JSON in explanations and runs to the token limit, about 10 s a request. Given
-example turns whose answers are bare JSON, with its answer begun as
-`{"action":"` and stopped at the first `}` (`GenieDialog_signal` aborts the
-query), it answers in 1 to 3 s. The model itself still misreads some
-requests, so the HMI checks every answer and its patterns take the common
-phrasings first.
+### Commands
+
+A 1B model given rules alone rambles: it wraps the JSON in explanations and
+runs to the token limit, about 10 s a request. Given example turns whose
+answers are bare JSON, with its answer begun as `{"action":"` and stopped at
+the first `}` (`GenieDialog_signal` or `rkllm_abort` stops the model), it
+answers in 1 to 3 s. The model itself still misreads some requests, so the HMI
+checks every answer and its patterns take the common phrasings first.
+
+The examples make a long prompt, about 600 tokens, and they are the same every
+time. RKLLM keeps its work on the last prompt it read, and reuses it for a new
+prompt that starts the same way, so only the driver's words cost anything. A
+conversation's prompt replaces that work, so the HMI reads the examples again
+(`Llm::warmCommands()`, one token of answer) when the model comes up and after
+every conversation, while the answer is still being spoken. On the RK3576,
+which reads a long prompt slowly, that is the difference between 7–8 s and
+0.6–1.2 s for a command.
+
+### Conversation
+
+What is no command the HMI sends with `"stream": true` and `"max_tokens": 400`
+(a short story is 300–400 tokens), a system prompt for an answer that is read
+aloud (plain sentences, two or three unless asked for more, no lists or
+markdown, and that it is offline, so it can't know news, weather or prices),
+the date and time, and the last three exchanges if the last was under three
+minutes ago, so a follow-up question makes sense. The HMI splits the stream
+into sentences, takes out any markdown and list numbers, and queues each
+sentence for Piper as soon as it ends, so the voice starts after the first
+sentence instead of the whole answer. Cancel or "Hey Peregrine" stops it.
+
+The model knows only what it learnt in training. It can be wrong, more often
+the smaller the format (see [the two NPUs](#the-two-rockchip-npus)).
 
 ## On the Dragon Q6A
 
@@ -65,6 +103,11 @@ with Peregrine's tuning (no busy polling, so the host threads sit idle between
 requests; the balanced performance profile, so the NPU is not held at full clock)
 and answers capped at 96 tokens, plenty for a one-line command. The context is
 the bundle's 1024 tokens; the HMI's prompt and examples use about 550 of them.
+
+That cap still holds for conversation answers on the Q6A: Genie takes its
+limit from this file, so a request's `max_tokens` can only lower it. A spoken
+answer there stops at about 70 words. Streaming through Genie is written but
+not yet tried on the board.
 
 Loading takes 2 to 6 s. The model sits in DMA buffers shared with the DSP
 (1.7 GB), which are not counted in any process's memory; check them with
@@ -98,14 +141,16 @@ little larger than the Q6A's model, and it is still small enough to answer in a
 few seconds. Rockchip publishes no speed figures for it. Its nearest published
 model, Qwen2.5 1.5B, makes 16.7 tokens a second on the RK3588
 ([benchmark](https://github.com/airockchip/rknn-llm/blob/release-v1.3.1/benchmark.md)).
-The real speed on each box is still to be measured.
+Measured on the boxes, see [the two NPUs](#the-two-rockchip-npus).
 
 Qwen3 normally "thinks" out loud before it answers. `GODWIT_LLM_TEMPLATE=qwen3`
 makes `build_chat` write Qwen3's chat format with an empty thinking block,
 which is how Qwen3 is told to answer straight away. The runtime's own chat
 format is switched off so it is not applied twice. Stopping works as with
 Genie: the service stops the model (`rkllm_abort`) at the first `}`, the end of
-the JSON.
+the JSON, at a request's `max_tokens`, or when a streaming client goes away.
+The runtime is loaded with a limit of 512 new tokens and each request is held
+to its own.
 
 ### Making the model file
 
@@ -126,6 +171,53 @@ The step-by-step guide, from the download to the build, is in
 [os/boards/recomputer-rk/README.md](../os/boards/recomputer-rk/README.md#how-the-model-file-is-made).
 The build picks up the files from the folder that `GODWIT_RKLLM_MODEL_DIR`
 names. Without it, the image builds without the language model.
+
+### The two Rockchip NPUs
+
+Neither NPU has memory of its own. The model sits in the box's main memory
+(16 GB on both -40 boxes), so either model would fit on either box with room
+to spare. Measured on the bench on 5 Dec 2026:
+
+| | RK3588 | RK3576 |
+|---|---|---|
+| NPU cores used | 3 | 2 |
+| Rated | 6 TOPS (INT8) | 6 TOPS (INT8) |
+| Model format | w8a8 (8-bit weights) | w4a16 (4-bit weights) |
+| Model file | 2.37 GB | 1.52 GB |
+| Model loaded and ready after the service starts | 2.6–4.6 s | 2.8–2.9 s |
+| First word of an answer | 0.25 s | 0.35 s |
+| Writing speed | about 11 tokens/s | about 10 tokens/s |
+| Command, examples already read | 0.2–1 s | 0.6–1.2 s |
+| Command, examples read first | 2–3 s | 7.4–8.3 s |
+| Memory: the service | not measured | 1.29 GB, of which 0.95 GB is the NPU's buffers |
+| Memory: whole box at start, HMI running | 2.8 GB | 2.0 GB |
+
+How the writing speed was measured: the same short question answered with
+"OK", then with an answer long enough to reach the 96-token limit; the
+difference in time over the difference in tokens. Both speeds are faster than
+Piper speaks (about 3.5–4 tokens/s), so a spoken answer never waits for the
+model once it has started.
+
+**Why the formats differ.** Writing each token means reading every weight once,
+so the speed depends on how fast memory delivers the weights more than on the
+NPU's arithmetic. Rockchip's specifications give the RK3588 a 64-bit memory
+bus and the RK3576 a 32-bit one (from the chip specifications, not measured
+here). Halving the weights to 4 bits halves what the RK3576 reads per token,
+which is how it keeps up with the RK3588. The cost is accuracy.
+
+**Accuracy.** The 4-bit RK3576 is noticeably weaker at questions. Asked how
+tall the Sears Tower is, the RK3588 answered correctly (1,451 feet, 442 m);
+the RK3576 said 392 m and called it the tallest building in the world. Asked
+"What is an Arduino?" directly, both answered correctly. A spoken try on the
+RK3576 that seemed to fail was Whisper mishearing it as "What is an art we
+know?".
+
+An 8-bit model on the RK3576 should be more accurate, but would write at
+roughly half the speed (an estimate, not measured), and every command the
+patterns miss would wait about twice as long. Commands stay on the fastest
+model a box has. If a more accurate model is added later, it is for
+conversation only, with commands checked to be no slower. Whether RKLLM 1.3.1
+converts w8a8 for the RK3576 is still to be checked.
 
 ### On the head unit
 

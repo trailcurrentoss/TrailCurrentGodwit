@@ -48,7 +48,14 @@ Things to know:
 - **Memory size.** Godwit was brought up on the 16 GB models, the RK3588-40
   and RK3576-40. The image is the same whatever the memory size.
 - **Both NPUs are rated at 6 TOPS.** What the RK3588 adds is faster processor
-  cores, 2.5 Gb Ethernet and a faster drive slot.
+  cores, 2.5 Gb Ethernet and a faster drive slot. In practice the RK3588's NPU
+  has three cores to the RK3576's two, and the RK3588 has the wider memory
+  bus, which matters more for a language model than the rating does. Neither
+  NPU has memory of its own. Measured side by side in
+  [llm/README.md](../../../llm/README.md#the-two-rockchip-npus).
+- **No eMMC.** The RK3576-40 on the bench has no eMMC: the chip's eMMC
+  controller starts, but no card answers it (checked 5 Dec 2026). Godwit
+  boots from NVMe on both boxes.
 - **Power.** 9–19 V is not a vehicle supply. A 12 V system reaches 14.4 V while
   charging and spikes much higher when the engine is cranked or a load drops
   off. In a vehicle, feed the box through a regulated supply that rides through
@@ -174,11 +181,12 @@ confirmed so far.
 | The box starts Godwit from the NVMe drive | It reaches the HMI | Works on both (3 Dec 2026) |
 | Graphics | `cat /sys/kernel/debug/dri/*/name` lists panthor (RK3588) or panfrost (RK3576), and the HMI draws smoothly | Works on both (RK3588 4 Dec 2026: panthor, with the HMI drawn through Mesa panfrost on the Mali-G610). |
 | NPU driver | `cat /sys/kernel/debug/rknpu/version` shows 0.9.8 | Works on both |
-| Language model | `curl 127.0.0.1:11434/` answers with `"runtime": "rkllm"`. A spoken request gets an answer in a few seconds, and `cat /sys/kernel/debug/rknpu/load` shows the NPU busy while the processor stays mostly idle. | Works on the RK3576 (4 Dec 2026): the model loads onto the NPU in under 3 s, and a typed test question was answered in 2.5 s with both NPU cores busy. On the RK3588 (4 Dec 2026) it loads in under 5 s and answered a typed test question in 2.8 s, with all three NPU cores busy. A spoken request waits on the microphone (see Audio routing). |
+| Language model | `curl 127.0.0.1:11434/` answers with `"runtime": "rkllm"`. A spoken request gets an answer in a few seconds, and `cat /sys/kernel/debug/rknpu/load` shows the NPU busy while the processor stays mostly idle. | Works on both. Spoken commands and spoken questions answered end to end on both boxes (5 Dec 2026). Speeds in [Bench tests](#bench-tests-5-december-2026). |
+| Wake word and speech to text | Say "Hey Peregrine" and a request; `journalctl -u godwit-hmi` shows `godwit.wake: heard` and `godwit.dictation: heard` | Works on both (5 Dec 2026). The RK3588 with a USB mic (Jabra Speak 410, Logitech C920); the RK3576 through its own jack. See [Microphones](#microphones). |
 | GPS | `i2cdetect -y 3` shows the receiver at 0x20, and `/dev/gnss-i2c` exists | To check |
-| Audio | The ES8311 card appears in `wpctl status`; then a rule makes it the default speaker and mic | To check |
+| Audio | The ES8311 card appears in `wpctl status`; then a rule makes it the default speaker and mic | The ES8311 is the default speaker and mic on both (5 Dec 2026). A USB mic, when plugged in, becomes the default mic instead. The jack's mic level is still to be tuned (see [Not done yet](#not-done-yet)). |
 | Bluetooth | `aic8800-bt.service` is running and `hci0` exists | To check |
-| Clock | `/dev/rtc0` is the PCF8563 and keeps time with the power off | To check |
+| Clock | `/dev/rtc0` is the PCF8563 and keeps time with the power off | Not on the RK3588 tested: after a cold start the kernel logs `rtc-pcf8563 6-0051: hctosys: unable to read the hardware clock`, so the clock starts at the image's build date until the network sets it. Possibly no backup battery fitted. RK3576 to check. |
 | CAN (RK3576) | Both ports show in Settings › CAN with a transceiver fitted | To check |
 | DSI screen and touch | `cat /sys/class/drm/card0-DSI-1/status` says `connected`, and `/proc/bus/input/devices` lists `generic ft5x06` | Works on both: picture at 800 × 480 and touch (RK3576 3 Dec 2026, RK3588 4 Dec 2026), and pinch-zoom on the map |
 
@@ -230,8 +238,8 @@ Godwit board.
 | Job | Model | Runs on | Licence |
 |---|---|---|---|
 | Hearing "Hey Peregrine" | openWakeWord, with the `hey_peregrine` model trained for TrailCurrent ([wake/README.md](../../../wake/README.md)) | The processor, with ONNX Runtime | Apache-2.0 (openWakeWord's parts) |
-| Turning speech into text | Whisper `base.en`, through whisper.cpp | The processor | MIT |
-| Understanding a request the HMI's own phrases miss | **Qwen3 1.7B**, through Rockchip's RKLLM 1.3.1 | **The NPU** | Apache-2.0 (model), BSD-3-Clause and MIT (runtime) |
+| Turning speech into text | Whisper `base.en`, through whisper.cpp (8-bit copy on the RK3576) | The processor | MIT |
+| Understanding a request the HMI's own phrases miss, and answering questions | **Qwen3 1.7B**, through Rockchip's RKLLM 1.3.1 | **The NPU** | Apache-2.0 (model), BSD-3-Clause and MIT (runtime) |
 | Speaking navigation prompts | Piper, with the LJSpeech English voice | The processor | MIT (Piper, voice), GPL-3.0-or-later (espeak-ng) |
 
 The language model turns a spoken request into one of the HMI's commands
@@ -273,9 +281,10 @@ gives the nearest models:
 | Qwen3 0.6B | RK3588 | w8a8 | 32.9 | 0.8 GB |
 | Qwen3 0.6B | RK3576 | w4a16 | 24.9 | 0.5 GB |
 
-Expect Qwen3 1.7B to be a bit slower than Qwen2.5 1.5B. A Godwit answer is one
-short line of JSON, a few dozen tokens at most. The real speed on each box is on the list in
-[Check the hardware](#5-check-the-hardware).
+Measured on the boxes, Qwen3 1.7B writes about 11 tokens/s on the RK3588 and
+10 on the RK3576 ([Bench tests](#bench-tests-5-december-2026)). A command is
+one short line of JSON; a spoken answer is a few sentences, and both speeds
+are faster than the voice speaks.
 
 ### How the model file is made
 
@@ -342,6 +351,106 @@ The steps:
 
 On the box the file is `/usr/share/godwit/llm/model.rkllm`.
 
+## Bench tests, 5 December 2026
+
+Both boxes are the 16 GB -40 models with a 128 GB NVMe drive, the 7" DSI
+screen, the demo media and North America map tiles.
+
+### Memory: would a 4 GB box do?
+
+Measured on the RK3576 with a log written every second:
+
+| What was running | Memory in use |
+|---|---|
+| Language model loaded, HMI stopped | 1.70 GB |
+| HMI on the home screen | 1.95 GB |
+| Map on screen and music playing | 2.06 GB |
+| The same, while Whisper transcribed (full-size model) | 2.43 GB at the peak |
+
+The language model's service holds 1.26–1.29 GB of that, and the HMI
+250–340 MB. On the RK3588, with its larger model, 2.8 GB is in use once the
+HMI has started. There is no swap, and `/etc`, `/var` and `/tmp` are kept in
+memory.
+
+So the peak measured would fit a 4 GB box (the RK3576-20) with about 1.3 GB
+to spare. Not measured yet: a long spoken answer while the map and music run,
+the Aircraft and Ships apps, a camera, and a whole day's use. A box that runs
+out of memory doesn't slow down; the kernel stops a program, which could be
+the HMI. Godwit has not been tried on a 4 GB box.
+
+### The voice assistant, end to end (RK3576)
+
+From the end of a spoken question to the first word of the answer:
+
+| Step | Before | After |
+|---|---|---|
+| Whisper turns the speech into text | 14.9 s, for 3.9 s of speech | 7.4 s, for 4.4 s of speech |
+| The language model checks for a command | 6.7 s | 0.6 s |
+| It writes the first sentence of the answer | 2.8 s | the same |
+| Piper turns that sentence into speech | 1.5 s | the same |
+| **Total** | **about 26 s** | **about 12 s** |
+
+What changed: Whisper's 8-bit model on all eight cores (below), and the HMI
+reading the language model's command examples ahead of time
+([llm/README.md](../../../llm/README.md#commands)).
+
+On the RK3588 the first three steps took about 3.8 s, 1–3 s and 1.5–2 s,
+before the HMI that reads the examples ahead was installed there.
+
+### Whisper on the processor
+
+The same 3.9 s sentence, spoken by Piper, through `whisper-cli` with the HMI's
+own settings:
+
+| Box | Model | Threads | Time |
+|---|---|---|---|
+| RK3588 | `base.en` (half precision) | 4 | 3.70–3.79 s |
+| RK3576 | `base.en` | 4 (on the A72s, pinned or not) | 15.4 s |
+| RK3576 | `base.en` | 4 on the A53s | 35.0 s |
+| RK3576 | `base.en` | 8 | 12.7 s |
+| RK3576 | `base.en-q8_0` (8-bit) | 4 / 6 / 8 | 9.3 / 8.1 / 7.9 s |
+| RK3576 | `base.en-q5_1` (5-bit) | 4 | 10.3 s on average over four sentences |
+
+The RK3576's A72 and A53 cores lack the half-precision maths the full-size
+model's weights need; the 8-bit copy avoids it. Over four test sentences the
+8-bit and 5-bit copies heard exactly the words the full-size model heard,
+including the same slip ("seer's tower" for "Sears Tower"). The RK3576 now
+ships the 8-bit copy and uses eight threads (`WHISPER_MODEL`,
+`WHISPER_THREADS` in `recomputer-rk3576.conf`).
+
+Most of Whisper's time is fixed: it always processes a 30 s window, however
+short the request. Moving its encoder to the NPU is the next idea; Rockchip's
+model zoo has a Whisper example for both chips. Not tried yet.
+
+### Microphones
+
+- **The 3.5 mm jack is a 4-pole headset jack** (mic on the sleeve). A mic with
+  a 3-pole plug, such as the Sujeetec SJ-B02 clip-on mic, needs a headset
+  splitter (CTIA): plugged straight in, its mic contact is shorted to ground.
+  Straight into the RK3588 it read −88 dBFS between words (digital silence),
+  only −45 dBFS while speaking, and the wake word never triggered.
+- Apparently the same mic in the RK3576's jack let the wake word trigger
+  (score 0.99), with ordinary room noise between words (about −49 dBFS). Why
+  the two jacks differ is not known yet.
+- **USB mics work on both:** a Jabra Speak 410 (mic and speaker in one; wake
+  word scored 1.0 and spoken questions were answered end to end) and a
+  Logitech C920's mic.
+
+### Boot
+
+With the boot fixes, the RK3588 starts the HMI 4.4 s into the kernel's clock
+and showed the notice 9 s after a restart, but 22.7 s from a cold power-on,
+about 12 s of it before Linux's clock starts. The RK3576 took 13 s cold.
+Details in [boot-time.md](../../docs/boot-time.md#the-rk3588-5-dec-2026).
+
+### Other findings
+
+- **Video plays on the processor.** Qt reports `No HW decoder found` for
+  H.264, so the HMI's video player doesn't use the chip's video decoder. The
+  demo clips (832 × 480) play fine.
+- After a power-off the boot partition (FAT) was marked "not properly
+  unmounted". Nothing was lost.
+
 ## What the layer changes
 
 | Area | What and how |
@@ -365,5 +474,16 @@ On the box the file is `/usr/share/godwit/llm/model.rkllm`.
   pins are checked on the box.
 - **Screen brightness.** The DSI screen's driver turns the backlight fully on
   and offers no way to dim it yet.
-- **Audio routing.** The ES8311 sound card's names have to be read off a
-  running box before a rule can make it the default speaker and mic.
+- **Mic level on the jack.** Every board turns the mic down in software to
+  0.178 (`60-godwit-volume.conf`), a value set for the C920 webcam, whose own
+  gain is so high it clipped. The ES8311 jack may need its own level, measured
+  with a correctly wired mic.
+- **Why the RK3576's jack heard a 3-pole mic and the RK3588's did not.**
+- **Whisper on the NPU,** mostly for the RK3576 (see
+  [Whisper on the processor](#whisper-on-the-processor)).
+- **Hardware video decoding** for the HMI's video player.
+- **The real-time clock** on the RK3588 (unreadable after a cold start).
+- **The RK3588's cold start.** About 12 s pass before Linux's clock starts,
+  against about 5 s on the RK3576. The debug serial console will show where.
+- **A more accurate model for answers on the RK3576,** if wanted, kept off the
+  command path ([llm/README.md](../../../llm/README.md#the-two-rockchip-npus)).

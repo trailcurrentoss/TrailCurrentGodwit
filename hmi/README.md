@@ -392,11 +392,26 @@ Contact addresses come from the phone's contacts (PBAP `ADR`, home first) and ar
 used for a close name match, so a place is never taken for a person.
 
 Patterns in `qml/Intents.js` understand most ways of asking straight away. Anything
-else goes to Llama 3.2 1B on the Dragon Q6A's Hexagon NPU, which turns it into one of
-these commands or says it is not one ("I can help with directions, calls, texts, music
-and the radio."). It only interprets commands; it does not answer questions. On a board
-without the NPU service, requests the patterns miss get that same answer. Listening for
-the wake word stops during calls. Speech to text is the same whisper.cpp as dictation.
+else goes to the language model on the board's NPU (Llama 3.2 1B on the Dragon Q6A,
+Qwen3 1.7B on the reComputers), which turns it into one of these commands or says it
+is not one.
+
+**Questions and everything else.** What is no command the model answers instead:
+"How tall is the Sears Tower?", "What is an Arduino?", "Tell me a bedtime story". The
+answer is spoken a sentence at a time while the model is still writing (`Llm.converse`,
+`Voice.queue`), and the banner shows the sentence being spoken. Answers are two or
+three sentences unless you ask for a story or more detail. **Cancel** (right knob) or
+"Hey Peregrine" stops it, and "Hey Peregrine" then listens again. The last three
+exchanges are kept for three minutes, so "and how old is it?" follows on. The model
+is told the date and time, and that it is offline: it can't know news, weather,
+traffic or prices. It can be wrong about facts. A navigation prompt cuts into an
+answer, and the answer carries on after it.
+
+On a board without the NPU service, requests the patterns miss get "I can help with
+directions, calls, texts, music and the radio." Listening for the wake word stops
+during calls. Speech to text is the same whisper.cpp as dictation; a board can pick
+its Whisper model and thread count (`WHISPER_MODEL`, `WHISPER_THREADS` in its machine
+config, passed to the HMI by `godwit-hmi.service.d/godwit-whisper.conf`).
 
 Everything runs on the head unit: the wake word (`godwit-wake`, about 4% of one core),
 speech to text, the language model and the voice. They log under `godwit.wake` and
@@ -410,6 +425,8 @@ speech to text, the language model and the voice. They log under `godwit.wake` a
 | `GODWIT_WAKE_DIR` | `/usr/share/godwit/wake` (the three models) |
 | `GODWIT_LLM` | `1` uses the language model off the head unit |
 | `GODWIT_LLM_URL` | `http://127.0.0.1:11434` |
+| `GODWIT_WHISPER_MODEL` | `/usr/share/whisper/ggml-base.en.bin`; the RK3576 uses `ggml-base.en-q8_0.bin` |
+| `GODWIT_WHISPER_THREADS` | `4`; the RK3576 uses `8` |
 
 In the simulator, **Hey Peregrine** pretends to hear one demo request after another,
 and `--ask "Call Maya"` acts as if that request was said just after start-up.

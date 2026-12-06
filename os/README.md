@@ -229,7 +229,9 @@ How the drive is laid out depends on the board's `GODWIT_STORAGE`:
 
   To try a package on a bench board without flashing, use `godwit-deploy` in place
   of `rpm`: the root partition is read only, and an `rpm` run from a shell writes
-  its database to memory.
+  its database to memory. It also refreshes the partition's linker cache
+  (`ldconfig`), because the image marks `/etc` as up to date and the boot no
+  longer rebuilds it ([boot-time.md](docs/boot-time.md)).
 
 System users and groups have fixed IDs, as AGL requires: `godwit` (1100),
 `photon` (1101), the `fastrpc` group (1102) and `godwit-llm` (1103), in

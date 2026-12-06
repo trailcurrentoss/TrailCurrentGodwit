@@ -11,7 +11,9 @@ measurements. Add a row whenever a board is measured again.
 | Seeed reComputer RK3576 | 16–17 s, by stopwatch | 3 Dec 2026 | Map only (no search or routing data), sample photos |
 | Seeed reComputer RK3576, with the SELinux reload fix | 13 s, by stopwatch | 3 Dec 2026 | The same |
 | Seeed reComputer RK3576, also with the notice shown before Nav loads | 11.69 s, by stopwatch from plugging in the power (cold start) | 3 Dec 2026 | The same |
-| Seeed reComputer RK3588, with the SELinux reload fix and the update stamps | 9 s, by stopwatch | 5 Dec 2026 | Map, routing, demo media, Qwen3 1.7B |
+| Seeed reComputer RK3576, with the SELinux reload fix and the language model | 13 s, by stopwatch from a cold power-on | 5 Dec 2026 | Map only, demo media, Qwen3 1.7B |
+| Seeed reComputer RK3588, with the SELinux reload fix and the update stamps | 9 s, by stopwatch from a restart | 5 Dec 2026 | Map, routing, demo media, Qwen3 1.7B |
+| Seeed reComputer RK3588, the same | 22.7 s, by stopwatch from a cold power-on | 5 Dec 2026 | The same |
 | Raspberry Pi 5 | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 | Radxa Dragon Q6A | About 28 s, by stopwatch | Earlier tests, date not recorded | The bench unit has the full North America bundle (map, search, routing) |
 
@@ -156,6 +158,38 @@ The other boards boot the same read-only way, so the update stamps should
 help them too: `journalctl -b | grep "Rebuild Dynamic Linker"` shows whether
 a board runs the rebuild.
 
+On the RK3576 the two rebuilds were short (0.4 s and 0.1 s) and finished
+about when the HMI started, so the stamps (applied live on 5 Dec 2026) should
+gain it only a fraction of a second. Its drive's linker cache was also
+missing `librkllmrt.so`, which an earlier `godwit-deploy` had added: only the
+rebuild at every boot had been listing it. The new `godwit-deploy` and the
+stamps fixed both. Not timed since.
+
+### Cold start against a restart
+
+Timed right after the 9 s restart, from a cold power-on:
+
+| On the kernel's clock | Restart (9 s by stopwatch) | Cold power-on (22.7 s by stopwatch) |
+|---|---|---|
+| Linux starts | 2.87 s | 2.98 s |
+| Screen up (DSI) | about 3.1 s | 3.06 s |
+| HMI started | 4.40 s | 4.52 s |
+| Wake word listening | 5.57 s | 5.73 s |
+
+Everything the logs see is the same. By stopwatch the screen came on, showing
+the kernel's boot text, at about 15 s, and the notice at 22.7 s. So a cold
+start spends **about 12 s before the kernel's clock starts**, against about
+5 s on the RK3576 (11.69 s cold, 3 Dec 2026). A restart skips most of it.
+Where those 12 s go (the power-on circuit, the boot ROM or memory training) no
+log on the box can show; the debug serial console can.
+
+The same cold start also logged:
+
+- `rtc-pcf8563 6-0051: hctosys: unable to read the hardware clock`: the clock
+  starts at the image's build date until the network sets it.
+- `FAT-fs (nvme0n1p1): Volume was not properly unmounted`: the boot partition
+  was marked dirty at the previous power-off.
+
 ## Before Linux starts: each board's firmware
 
 Every board runs its maker's firmware first. The firmware wakes the chip,
@@ -169,7 +203,7 @@ and it is part of every stopwatch reading.
 | What runs, in order | Qualcomm's boot ROM, Qualcomm's early loaders (they set up the memory), then **UEFI**, then **systemd-boot** from the drive | The boot ROM, then the **EEPROM bootloader**, which loads Linux itself | Rockchip's boot ROM, a memory set-up step, ARM Trusted Firmware, then **U-Boot** |
 | How it finds the drive | UEFI starts its own drivers for every kind of storage and USB, looks for a bootable drive, and starts systemd-boot from it. systemd-boot then loads Linux. | The bootloader tries each place in its boot order. A Pi 5 tries the microSD card before NVMe by default (`0xf461`), so with no card it checks the empty slot first. | U-Boot reads a short text file (`extlinux.conf`) from the NVMe drive and loads Linux. Seeed's firmware tries the microSD card first, so the card stays out. |
 | Boot menu | systemd-boot, set to wait 0 s; press a key to see it | None | None; `extlinux.conf` waits 0 s |
-| Measured so far | Not yet | Not yet | Linux starts when the kernel's clock reads 3.2 s |
+| Measured so far | Not yet | Not yet | Linux starts when the kernel's clock reads 3.2 s (RK3576) and 2.9–3.0 s (RK3588). Before that clock starts, on a cold power-on: about 5 s (RK3576) and about 12 s (RK3588) |
 
 In plain terms:
 
@@ -234,7 +268,9 @@ None of the boards has been timed with the same data on its drive yet.
   includes the firmware time, as the RK3576's does.
 - On a board with search installed, boot once with `photon.service`
   stopped from starting, and compare.
-- Time the RK3576 with a stopwatch from a restart and from a cold power-on,
-  to split the 6–7 s that no log shows.
+- Capture a cold power-on of each reComputer on the debug serial console
+  (1,500,000 baud, with a timestamp on every line), to see where the RK3588's
+  12 s before Linux go, against the RK3576's 5 s.
+- Time the RK3576 cold again now it has the update stamps.
 - Time the RK3576 again with the same data as the others, if a larger drive
   is fitted.
