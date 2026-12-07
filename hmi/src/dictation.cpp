@@ -25,6 +25,15 @@ constexpr int EndFrames = 60;                    // 1.2 s
 // Give up when nothing is said, and stop however long it goes on
 constexpr int NoSpeechFrames = 7 * 50;
 constexpr int MaxFrames = 20 * 50;
+// Whisper's encoder always works on a 30 s window, however short the clip,
+// and that is most of the time it takes. A 15 s window (-ac 750: 50 per
+// second) halves it for anything up to 13 s, which every spoken request is.
+// A window fitted to the clip's own length made short commands repeat
+// ("Call Mom." came out "komo komo komo") and a 10 s one heard "comma"; at
+// 15 s each test command came out right (6 Dec 2026, RK3588: 2.6-3.7 s down
+// to 1.1-1.8 s). Longer clips keep the full window.
+constexpr double ShortWindowSeconds = 13.0;
+constexpr int ShortWindowContext = 750;
 // Loud is this far over the background, and never below MinLoud (RMS of
 // 16-bit samples, about -44 dBFS)
 constexpr double LoudRatio = 2.5;
@@ -260,9 +269,12 @@ void Dictation::transcribe()
     });
     // Whisper's own audio context and decoding. A context cut to the clip's
     // length, with greedy decoding, made it repeat short commands over and over
-    w->start(m_whisper, { QStringLiteral("-m"), m_model, QStringLiteral("-f"), m_wav,
-                          QStringLiteral("-l"), QStringLiteral("en"), QStringLiteral("-t"), QString::number(m_threads),
-                          QStringLiteral("-nt"), QStringLiteral("-np") });
+    QStringList args { QStringLiteral("-m"), m_model, QStringLiteral("-f"), m_wav,
+                       QStringLiteral("-l"), QStringLiteral("en"), QStringLiteral("-t"), QString::number(m_threads),
+                       QStringLiteral("-nt"), QStringLiteral("-np") };
+    if (seconds <= ShortWindowSeconds)
+        args << QStringLiteral("-ac") << QString::number(ShortWindowContext);
+    w->start(m_whisper, args);
 }
 
 void Dictation::cancel()

@@ -23,12 +23,14 @@ QtObject {
     // Guidance (gvol) and calls (pvol) are always a share of the media volume,
     // the master: vol × gRatio and vol × pRatio. Both ratios start at 1, so
     // they begin level with the music. Turning guidance or calls yourself
-    // (the knob during a prompt or a call, Settings › Sound) changes only the
-    // ratio, so they stay in proportion as the master is turned, and the
-    // master at 0 is silence for all. Mixer volumes are cubed, so a fixed
-    // ratio is a fixed loudness difference at every level, and the limits
-    // keep it within -18 dB (0.5) and +12 dB (1.6) of the master: a call can
-    // never be turned to 100 over a master of 1.
+    // (the knob during a prompt, the assistant or a call, Settings › Sound)
+    // changes their ratio, so they stay in proportion as the master is
+    // turned, and the master at 0 is silence for all. Mixer volumes are
+    // cubed, so a fixed ratio is a fixed loudness difference at every level,
+    // and the ratio stays within -18 dB (0.5) and +12 dB (1.6) of the master.
+    // A turn always takes effect: when the ratio alone can't reach the level
+    // asked for, the master moves with it (someone who can't hear the
+    // directions can't hear the music either), never the turn being undone.
     readonly property real minRatio: 0.5
     readonly property real maxRatio: 1.6
     property real gRatio: 1
@@ -112,14 +114,24 @@ QtObject {
     }
     onGvolChanged: {
         Mixer.setVolume("navigation", gvol);
-        if (following) return;
-        if (vol > 0) gRatio = Ring.clamp(gvol / vol, minRatio, maxRatio);
-        followVol(); // back within the limits, and 0 while the master is 0
+        if (!following) shareSet("g", gvol);
     }
     onPvolChanged: {
         Mixer.setVolume("communication", pvol);
-        if (following) return;
-        if (vol > 0) pRatio = Ring.clamp(pvol / vol, minRatio, maxRatio);
+        if (!following) shareSet("p", pvol);
+    }
+    // Guidance ("g") or calls ("p") set to v by a turn, a slider or Settings:
+    // the master moves first if v is beyond the ratio's limits from it, then
+    // the ratio takes up the rest, so the level lands where it was asked to
+    function shareSet(which, v) {
+        if (v > 0 && (vol === 0 || v / vol > maxRatio))
+            vol = Ring.clamp(Math.ceil(v / maxRatio), 0, 100);
+        else if (vol > 0 && v / vol < minRatio)
+            vol = Ring.clamp(Math.floor(v / minRatio), 0, 100);
+        if (vol > 0) {
+            var r = Ring.clamp(v / vol, minRatio, maxRatio);
+            if (which === "g") gRatio = r; else pRatio = r;
+        }
         followVol();
     }
     onMutedChanged: Mixer.setMuted("multimedia", muted || micOpen)
