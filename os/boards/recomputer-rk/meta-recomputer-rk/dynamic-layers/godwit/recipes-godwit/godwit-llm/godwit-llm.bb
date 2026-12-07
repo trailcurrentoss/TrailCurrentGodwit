@@ -1,8 +1,9 @@
 SUMMARY = "Godwit's language model service on the Rockchip NPU"
-DESCRIPTION = "Serves Qwen3 1.7B on the reComputer's RK3588 / RK3576 NPU \
-through Rockchip RKLLM on 127.0.0.1:11434, for the HMI's voice assistant to \
-understand spoken requests. Runs entirely on the head unit. The same server \
-as the Dragon Q6A's (llm/godwit_llm.py), with its rkllm backend."
+DESCRIPTION = "Serves the voice assistant's language models on the \
+reComputer's RK3588 / RK3576 NPU through Rockchip RKLLM on 127.0.0.1:11434: \
+one for spoken commands, and optionally a larger one for questions \
+(godwit-llm-model). Runs entirely on the head unit. The same server as the \
+Dragon Q6A's (llm/godwit_llm.py), with its rkllm backend."
 HOMEPAGE = "https://github.com/trailcurrentoss"
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${UNPACKDIR}/LICENSE;md5=0c3de729fcec549a24b64cc2c1a62d48"

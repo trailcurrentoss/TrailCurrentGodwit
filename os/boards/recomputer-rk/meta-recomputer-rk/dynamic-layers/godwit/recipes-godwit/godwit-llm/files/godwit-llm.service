@@ -19,9 +19,15 @@ SupplementaryGroups=render
 Environment=PYTHONUNBUFFERED=1
 Environment=GODWIT_LLM_BACKEND=rkllm
 Environment=RKLLM_MODEL=/usr/share/godwit/llm/model.rkllm
-# The model godwit-llm-model installs, and its chat template
+# The models godwit-llm-model installs are Qwen3s: their chat template
 Environment=GODWIT_LLM_TEMPLATE=qwen3
 Environment=GODWIT_LLM_LABEL=qwen3:1.7b-npu
+# Which models: the image's choice (godwit-llm-model writes it), then a
+# box's own in /data/llm/models.env, which wins. Either may be missing.
+# Settings from these files override the Environment= lines above. See
+# "Choosing the models" in os/boards/recomputer-rk/README.md.
+EnvironmentFile=-/usr/share/godwit/llm/models.env
+EnvironmentFile=-/data/llm/models.env
 ExecStart=/usr/bin/python3 /usr/libexec/godwit-llm/godwit_llm.py
 # SIGTERM frees the model; give that time before SIGKILL
 TimeoutStopSec=30

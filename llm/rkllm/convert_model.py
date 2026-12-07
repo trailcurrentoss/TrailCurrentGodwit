@@ -7,11 +7,13 @@ by rkllm-toolkit. The toolkit and runtime versions must match: this is for
 rkllm-toolkit 1.3.1, as rkllm-runtime_1.3.1.bb ships.
 
   python3 convert_model.py --model-dir Qwen3-1.7B --out-dir DIR [--platform rk3588 rk3576]
+  python3 convert_model.py --model-dir Qwen3-4B --name qwen3-4b --out-dir DIR --platform rk3588
 
 --model-dir is the Hugging Face checkpoint (config.json, tokenizer and
 safetensors), from https://huggingface.co/Qwen/Qwen3-1.7B. Writes
-DIR/qwen3-1.7b-<dtype>-<soc>.rkllm for each platform, the names
-godwit-llm-model_1.0.bb looks for. Point the build at DIR with
+DIR/<name>-<dtype>-<soc>.rkllm for each platform. The default name,
+qwen3-1.7b, gives the files godwit-llm-model_1.0.bb looks for; --name makes a
+file for another model (Qwen3 4B for answers on the RK3588, for example). Point the build at DIR with
 GODWIT_RKLLM_MODEL_DIR in the build directory's conf/site.conf.
 
 Setting up the toolkit (Python 3.10 to 3.12, x86-64 Linux, CPU only):
@@ -71,7 +73,8 @@ def convert(model_dir, platform, out_path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--model-dir", required=True, help="Hugging Face checkpoint of Qwen3 1.7B")
+    ap.add_argument("--model-dir", required=True, help="Hugging Face checkpoint (Qwen3 1.7B by default)")
+    ap.add_argument("--name", default=NAME, help="start of the output file name (default: %(default)s)")
     ap.add_argument("--out-dir", required=True, help="where the .rkllm files go")
     ap.add_argument("--platform", nargs="+", choices=sorted(PLATFORMS), default=["rk3588", "rk3576"],
                     help="which boxes to convert for; the quick RK3588 one first by default")
@@ -80,7 +83,7 @@ def main():
         sys.exit(f"{args.model_dir} has no config.json: not a Hugging Face checkpoint")
     os.makedirs(args.out_dir, exist_ok=True)
     for platform in args.platform:
-        out = os.path.join(args.out_dir, f"{NAME}-{PLATFORMS[platform]['dtype']}-{platform}.rkllm")
+        out = os.path.join(args.out_dir, f"{args.name}-{PLATFORMS[platform]['dtype']}-{platform}.rkllm")
         convert(args.model_dir, platform, out)
 
 

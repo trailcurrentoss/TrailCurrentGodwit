@@ -81,7 +81,7 @@ TrailCurrent earns a small commission, at no extra cost to you):
 |---|---|---|
 | Screen | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). |
 | Graphics driver | panthor, with Mesa's panfrost driver | panfrost |
-| Language model | Qwen3 1.7B on the NPU, all 3 NPU cores | Qwen3 1.7B on the NPU, both NPU cores |
+| Language models | Qwen3 1.7B for commands and Qwen3 4B for questions, on the NPU (all 3 cores); [chosen per build or box](#choosing-the-models-and-how-much-memory-to-buy) | Qwen3 1.7B on the NPU, both NPU cores |
 | CAN bus | None yet. The 40-pin header has no CAN pins; a CAN HAT is planned. | Two CAN FD ports on the 40-pin header (pins 11/13 and 38/40). Each needs a 3.3 V CAN transceiver; [`EDA/rk3576-can-i2c-breakout`](../../../EDA/rk3576-can-i2c-breakout/) has both, plus I2C connectors for the GPS and IMU. |
 | GPS (GNSS) | I2C3 on header pins 3 and 5, as `/dev/gnss-i2c` | I2C3 on header pins 3 and 5, as `/dev/gnss-i2c` |
 | Wi-Fi and Bluetooth | AIC8800D80. Bluetooth is on serial port `ttyS6`. | AIC8800D80. Bluetooth is on serial port `ttyS4`. |
@@ -116,12 +116,18 @@ The image lands in
 
 Without a language model the image still builds and works. The voice assistant
 then understands only the phrases the HMI knows itself. To include the model,
-make it first ([How the model file is made](#how-the-model-file-is-made)) and
+make it first ([How a model file is made](#how-a-model-file-is-made)) and
 add this line to the build directory's `conf/site.conf`:
 
 ```
 GODWIT_RKLLM_MODEL_DIR = "/path/to/the/folder/with/the/rkllm/files"
 ```
+
+On the RK3588 that folder needs two files by default, the command model and
+the question model (`qwen3-1.7b-w8a8-rk3588.rkllm` and
+`qwen3-4b-w8a8-rk3588.rkllm`), which suits a 16 GB box. For an 8 GB box, or
+other models, see
+[Choosing the models](#choosing-the-models-and-how-much-memory-to-buy).
 
 ### 2. Write the drive
 
@@ -306,35 +312,188 @@ scripts/setup.sh --board recomputer-rk3576 agl-demo agl-devel godwit   # or reco
 
 ## The models on these boards
 
-Four AI models run on the head unit, all of them offline. Only the language
-model is different on these boxes. The other three are the same on every
-Godwit board.
+Five AI models can run on the head unit, all of them offline. The language
+models are the part that differs on these boxes, and the part you can choose.
+The rest are the same on every Godwit board.
 
 | Job | Model | Runs on | Licence |
 |---|---|---|---|
 | Hearing "Hey Peregrine" | openWakeWord, with the `hey_peregrine` model trained for TrailCurrent ([wake/README.md](../../../wake/README.md)) | The processor, with ONNX Runtime | Apache-2.0 (openWakeWord's parts) |
-| Turning speech into text | Whisper `base.en`, through whisper.cpp (8-bit copy on the RK3576) | The processor | MIT |
-| Understanding a request the HMI's own phrases miss, and answering questions | **Qwen3 1.7B**, through Rockchip's RKLLM 1.3.1 | **The NPU** | Apache-2.0 (model), BSD-3-Clause and MIT (runtime) |
-| Speaking navigation prompts | Piper, with the LJSpeech English voice | The processor | MIT (Piper, voice), GPL-3.0-or-later (espeak-ng) |
+| Turning speech into text | Whisper `base.en` (its 8-bit copy), through whisper.cpp | The processor | MIT |
+| Understanding a spoken command the HMI's own phrases miss | **Qwen3 1.7B**, through Rockchip's RKLLM 1.3.1 | **The NPU** | Apache-2.0 (model), BSD-3-Clause and MIT (runtime) |
+| Answering questions ("how far is the Moon?", "tell me a story") | **Qwen3 4B** on the RK3588 by default; Qwen3 1.7B on the RK3576. [You can choose](#choosing-the-models-and-how-much-memory-to-buy). | **The NPU** | Apache-2.0 |
+| Speaking prompts and answers | Piper, with the LJSpeech English voice | The processor | MIT (Piper, voice), GPL-3.0-or-later (espeak-ng) |
 
-The language model turns a spoken request into one of the HMI's commands
+The command model turns a spoken request into one of the HMI's commands
 (directions, a call, a text, the radio, music) written as JSON. The HMI checks
-every answer before acting on it. A request that is no command, such as a
-question or "tell me a story", the model answers instead, spoken a sentence at
-a time as it is written. How it does that is in
-[llm/README.md](../../../llm/README.md).
+every answer before acting on it. A request that is no command goes to the
+question model, whose answer is spoken a sentence at a time as it is written.
+How that works is in [llm/README.md](../../../llm/README.md).
 
-Whisper is built for the plainer processor cores of the RK3576. Its usual build
-needs instructions (dot product and half-precision maths) that the A72 and A53
-cores lack, so `recomputer-rk3576.conf` sets `WHISPER_ARM_ARCH`. Without
-half-precision maths the usual model, whose weights are half precision, is
-slow there, so the RK3576 also takes the 8-bit copy of the same model
-(`WHISPER_MODEL`) and transcribes on all eight cores (`WHISPER_THREADS`).
-Measured on 5 Dec 2026, a sentence took 7.9 s instead of 15.4 s, with the
-same words heard. The RK3588 keeps the usual model and four threads, at
-about 3.7 s.
+Two models are used because they do different jobs. Commands must be quick,
+since the HMI waits for the model on every command its own phrases miss; Qwen3
+1.7B answers one in about half a second. Answers are better from a larger
+model, and Qwen3 4B is noticeably better at questions that need reasoning (see
+[Why Qwen3 4B for questions](#why-qwen3-4b-for-questions-rk3588)). Both stay
+loaded on the NPU together, each in its own part of the NPU's address space.
 
-### Why Qwen3 1.7B
+Whisper uses the 8-bit copy of `base.en` on both boxes. On the RK3576 its
+usual build also needs instructions (dot product and half-precision maths)
+that the A72 and A53 cores lack, so `recomputer-rk3576.conf` sets
+`WHISPER_ARM_ARCH` and transcribes on all eight cores (`WHISPER_THREADS`): a
+sentence took 7.9 s instead of 15.4 s on 5 Dec 2026. The RK3588 uses four
+threads, and the HMI asks Whisper for a 15 s audio window instead of its usual
+30 s; together they took a 5.5 s question from 4.1 s to about 1.3 s on 6 Dec
+2026, with the same words heard.
+
+## Choosing the models, and how much memory to buy
+
+The models live in the box's main memory (the NPU has none of its own), so
+the choice of models and the memory size go together. Seeed sells the RK3576
+with 4, 8 or 16 GB and the RK3588 with 8 or 16 GB.
+
+| Memory | What fits | Settings |
+|---|---|---|
+| **16 GB** | **The smartest setup**: Qwen3 1.7B for commands and Qwen3 4B for questions, with room for offline search. The RK3588 image's default. | Nothing to change |
+| **8 GB** | **The mid-range choice**: Qwen3 1.7B for both commands and questions. Answers are quicker to start and less good at reasoning. | No question model |
+| **4 GB** (RK3576 only) | **Possible but tight.** Needs no language model (the HMI's own phrase matching still handles the common commands), or other features limited. | Language model off |
+
+Measured on the bench, without offline search installed (search's Java
+service can use up to about 2.5 GB more):
+
+| | Memory in use |
+|---|---|
+| RK3588, HMI, Qwen3 1.7B | about 2.9 GB |
+| RK3588, HMI, Qwen3 1.7B and Qwen3 4B | about 7.4 GB |
+| RK3576, HMI, Qwen3 1.7B, peak while answering with a busy map on screen | 2.66 GB |
+
+A box that runs out of memory doesn't slow down: the kernel stops a program,
+which could be the HMI. Leave headroom. How to measure a box yourself is in
+[os/tools/memwatch/README.md](../../tools/memwatch/README.md).
+
+There are three ways to set the models. None needs anything but a Linux
+computer and a terminal.
+
+### A. In a build (every box made from it)
+
+The build reads three settings from the build directory's `conf/site.conf`
+(`os/agl/build-<board>/conf/site.conf`, which git ignores):
+
+| Setting | What it picks | If not set |
+|---|---|---|
+| `GODWIT_RKLLM_MODEL_DIR` | The folder holding the converted models (`.rkllm` files) | No language model in the image at all |
+| `GODWIT_RKLLM_MODEL` | The command model, by the name it was converted with | `qwen3-1.7b` |
+| `GODWIT_RKLLM_CONVERSE_MODEL` | The question model. Set it to `""` to have the command model answer questions too. | `qwen3-4b` on the RK3588, none on the RK3576 |
+
+A model's name is the start of its file name: the build looks for
+`<name>-w8a8-rk3588.rkllm` on the RK3588 and `<name>-w4a16-rk3576.rkllm` on
+the RK3576 in `GODWIT_RKLLM_MODEL_DIR`. Make them as in
+[How a model file is made](#how-a-model-file-is-made).
+
+1. Convert the models you want (once per model and chip).
+2. Edit `conf/site.conf`. For example, for an 8 GB RK3588:
+
+   ```
+   GODWIT_RKLLM_MODEL_DIR = "/home/you/llm-models/rkllm"
+   GODWIT_RKLLM_CONVERSE_MODEL = ""
+   ```
+
+   For the 16 GB default, set only `GODWIT_RKLLM_MODEL_DIR`, with both
+   `qwen3-1.7b-w8a8-rk3588.rkllm` and `qwen3-4b-w8a8-rk3588.rkllm` in that
+   folder. For no language model, leave `GODWIT_RKLLM_MODEL_DIR` out.
+3. Build the image as usual ([Build the image](#1-build-the-image)) and write
+   it to the drive.
+
+To update a box that is already running instead of writing a new image,
+build only the model package and install it:
+
+```sh
+bitbake godwit-llm-model
+# copy tmp/deploy/rpm/recomputer_rk3588/godwit-llm-model-1.0-r0.recomputer_rk3588.rpm to the box's /tmp, then on the box:
+godwit-deploy /tmp/godwit-llm-model-1.0-r0.recomputer_rk3588.rpm
+systemctl restart godwit-llm
+```
+
+The box has no `scp` server; copy with
+`ssh root@<address> 'cat > /tmp/<file>' < <file>`.
+
+### B. On a running box, without rebuilding
+
+A box reads `/data/llm/models.env` after the image's own settings, and it
+wins. Models copied to `/data/llm` stay through restarts and software
+updates; a factory reset erases them, and the box goes back to the models in
+its image.
+
+1. Copy the converted model to the box (from the computer that has it):
+
+   ```sh
+   ssh root@<address> 'mkdir -p /data/llm'
+   ssh root@<address> 'cat > /data/llm/qwen3-4b-w8a8-rk3588.rkllm' < qwen3-4b-w8a8-rk3588.rkllm
+   ```
+
+   Compare `sha256sum` of the file on both sides before going on.
+
+2. Write `/data/llm/models.env` on the box (`ssh root@<address>`, then
+   `vi /data/llm/models.env`, or `cat > /data/llm/models.env` and type it,
+   ending with Ctrl+D). Use one of these:
+
+   A question model from `/data/llm`:
+
+   ```
+   RKLLM_CONVERSE_MODEL=/data/llm/qwen3-4b-w8a8-rk3588.rkllm
+   RKLLM_CONVERSE_DOMAIN=1
+   GODWIT_LLM_CONVERSE_LABEL=qwen3:4b-npu
+   ```
+
+   No question model (the command model answers questions too), for example
+   an image built for 16 GB running on an 8 GB box:
+
+   ```
+   RKLLM_CONVERSE_MODEL=
+   ```
+
+   A different command model:
+
+   ```
+   RKLLM_MODEL=/data/llm/<name>-w8a8-rk3588.rkllm
+   GODWIT_LLM_LABEL=<name for the logs>
+   ```
+
+   The language model off (the HMI keeps its own phrase matching):
+
+   ```
+   RKLLM_MODEL=
+   ```
+
+3. Restart the service and check it:
+
+   ```sh
+   systemctl restart godwit-llm
+   journalctl -u godwit-llm -b --no-pager | tail
+   ```
+
+   Expect `ready on the NPU` for the command model and, with a question
+   model, `conversation model ... ready (NPU domain 1)` a few seconds later.
+   With the model off it says `the language model is turned off`.
+
+   If `systemctl restart` answers "start of the service was attempted too
+   often", it was restarted more than three times in ten minutes (a guard
+   against a model that keeps failing). Run
+   `systemctl reset-failed godwit-llm`, then `systemctl start godwit-llm`.
+
+To undo, delete `/data/llm/models.env` and restart the service.
+
+Only Qwen3 models have been tried; the service writes Qwen3's chat format
+(`GODWIT_LLM_TEMPLATE=qwen3`). Another family needs its template added to
+`llm/godwit_llm.py` first.
+
+### C. Which model answered?
+
+`journalctl -u godwit-llm -f` shows each request: commands as
+`answered in ...`, questions as `streamed in ... (qwen3:4b-npu)` with the name
+of the model that answered.
+
+### Why Qwen3 1.7B for commands
 
 The Dragon Q6A runs Llama 3.2 1B, but in a form made for Qualcomm's NPU only.
 Rockchip's NPU needs a model converted by Rockchip's own tool, so the model
@@ -343,7 +502,7 @@ could be chosen again. Qwen3 1.7B was picked because:
 - RKLLM supports Qwen3, and the conversion works with RKLLM 1.3.1.
 - It is a little larger than the Q6A's model, which should help it follow the
   HMI's examples and write clean JSON.
-- It is small enough to answer in a few seconds on a 6 TOPS NPU.
+- It is small enough to answer in about half a second on a 6 TOPS NPU.
 - Its licence, Apache-2.0, allows shipping it in the image.
 
 Rockchip publishes no speed figures for Qwen3 1.7B. Its
@@ -357,17 +516,43 @@ gives the nearest models:
 | Qwen3 0.6B | RK3576 | w4a16 | 24.9 | 0.5 GB |
 
 Measured on the boxes, Qwen3 1.7B writes about 11 tokens/s on the RK3588 and
-10 on the RK3576 ([Bench tests](#bench-tests-5-december-2026)). A command is
-one short line of JSON; a spoken answer is a few sentences, and both speeds
-are faster than the voice speaks.
+10 on the RK3576 ([Bench tests](#bench-tests-5-december-2026)).
 
-### How the model file is made
+### Why Qwen3 4B for questions (RK3588)
+
+Tried on the RK3588 on 6 Dec 2026 against Qwen3 1.7B, both loaded together:
+
+| | Qwen3 1.7B | Qwen3 4B |
+|---|---|---|
+| File | 2.4 GB | 4.8 GB |
+| Memory, on top of the rest | about 2.3 GB | about 4.5 GB |
+| First word of an answer | 0.27 s | 0.5 s |
+| Writing speed | about 9.7 tokens/s | about 4.5 tokens/s (14-19 characters a second) |
+
+Both answered plain facts correctly (the Sears Tower, the capital of
+Australia, the distance to the Moon). The 4B was better at questions that
+need reasoning: it knew water boils at a lower temperature at altitude (about
+193°F at 10,000 feet) where the 1.7B said higher, it explained all-wheel
+against four-wheel drive correctly, and it gave better advice on a camper's
+water lines in a frost. It is not always right: it was confidently wrong
+about a low-fuel decision and a battery warning light.
+
+From "Hey Peregrine" to the first word of an answer took 11.6-14.4 s on the
+bench with the 4B answering, after the Whisper speed-up. The 4B writes at
+about the speed the voice speaks, so answers are spoken a whole sentence at a
+time: starting on part of a sentence was tried and gave awkward pauses.
+
+On the RK3576 a 4B would need the 4-bit conversion, which took a day for the
+1.7B, and its slower memory would make it write more slowly than the voice
+speaks. It has not been tried.
+
+### How a model file is made
 
 RKLLM cannot load a model as Qwen publishes it. The model first has to be
 converted on a desktop computer with Rockchip's `rkllm-toolkit`, and that
 toolkit's version must match the runtime on the box (1.3.1). The converted
 file is not something you can download, so it is made once and kept out of
-git. The file for the RK3588 is 2.4 GB.
+git.
 
 Conversion does two things:
 
@@ -383,15 +568,22 @@ Conversion does two things:
 | Format | w8a8 | w4a16 |
 | Method | normal | grq: slower to convert, more accurate at 4 bits |
 | NPU cores | 3 | 2 |
-| File | `qwen3-1.7b-w8a8-rk3588.rkllm` | `qwen3-1.7b-w4a16-rk3576.rkllm` |
-| Time to convert (20-core desktop, no GPU) | About 25 minutes | About 24 hours (23 h 41 min). Rockchip recommends an NVIDIA (CUDA) GPU for grq. |
+| Qwen3 1.7B | `qwen3-1.7b-w8a8-rk3588.rkllm`, 2.4 GB, about 25 minutes to convert | `qwen3-1.7b-w4a16-rk3576.rkllm`, 1.5 GB, about 24 hours (23 h 41 min) |
+| Qwen3 4B | `qwen3-4b-w8a8-rk3588.rkllm`, 4.8 GB, about 11 minutes | not made |
+
+Times are on a 20-core desktop with no GPU; Rockchip recommends an NVIDIA
+(CUDA) GPU for grq.
 
 The steps:
 
-1. **Download the model.** Get
-   [Qwen/Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) from Hugging Face,
-   about 4 GB. Its folder holds `config.json`, the tokenizer files and two
-   `.safetensors` files.
+1. **Download the model** from Hugging Face:
+   [Qwen/Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (about 4 GB) or
+   [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) (about 8 GB). The
+   folder needs `config.json`, the tokenizer files and the `.safetensors`
+   files. If the Hugging Face tools stall, fetch each file with `curl`, for
+   example
+   `curl -LC - -o model-00001-of-00003.safetensors https://huggingface.co/Qwen/Qwen3-4B/resolve/main/model-00001-of-00003.safetensors`,
+   and compare each file's `sha256sum` with the one Hugging Face lists for it.
 
 2. **Install the toolkit** in its own Python environment. It needs x86-64
    Linux and Python 3.10 to 3.12. The wheel and `requirements.txt` come from
@@ -407,24 +599,24 @@ The steps:
 
 3. **Convert.** [`llm/rkllm/convert_model.py`](../../../llm/rkllm/convert_model.py)
    holds the settings in the table above. It writes one file per box into
-   `--out-dir`. `--platform` picks one box. Do the RK3588 first, because it is
-   quick:
+   `--out-dir`; `--platform` picks one box, and `--name` sets the start of the
+   file name (the name the build settings use):
 
    ```sh
    python3 llm/rkllm/convert_model.py --model-dir Qwen3-1.7B --out-dir rkllm --platform rk3588
    python3 llm/rkllm/convert_model.py --model-dir Qwen3-1.7B --out-dir rkllm --platform rk3576
+   python3 llm/rkllm/convert_model.py --model-dir Qwen3-4B --name qwen3-4b --out-dir rkllm --platform rk3588
    ```
 
-   Each conversion uses all the processor's cores. It is best run with a
-   memory cap, for example under `systemd-run --user --scope -p MemoryMax=40G`.
-   The RK3576 conversion used about 7 GB.
+   Each conversion uses all the processor's cores. Run it with a memory cap,
+   for example under `systemd-run --user --scope -p MemoryMax=60G` (the 4B
+   loads as 16 GB of 32-bit numbers before it is converted).
 
-4. **Point the build at it.** Add `GODWIT_RKLLM_MODEL_DIR` to the build
-   directory's `conf/site.conf` (see [Build the image](#1-build-the-image))
-   and run `bitbake godwit-image` again. Only the model packages are added, so
-   it is quick.
+4. **Use it**, in a build (A) or on a running box (B) above.
 
-On the box the file is `/usr/share/godwit/llm/model.rkllm`.
+On the box the command model is `/usr/share/godwit/llm/model.rkllm`, the
+question model `/usr/share/godwit/llm/converse.rkllm`, and the image's
+settings `/usr/share/godwit/llm/models.env`.
 
 ## Bench tests, 5 December 2026
 
@@ -544,7 +736,7 @@ Details in
 | Wi-Fi and Bluetooth | AIC8800D80 recipes copied from Seeed's layer. `aic8800-bt.service` attaches Bluetooth. |
 | GPS | A udev rule makes `/dev/gnss-i2c` for the receiver on I2C3. |
 | CAN | On the RK3576, the chip's own CAN FD controllers, named for Settings › CAN by `can-ports-rk3576`. |
-| Language model | `rkllm-runtime` (Rockchip's `librkllmrt.so`), `godwit-llm-model` (the converted Qwen3 file) and `godwit-llm` (the service, with `GODWIT_LLM_BACKEND=rkllm` and `GODWIT_LLM_TEMPLATE=qwen3`). Rockchip's runtime finds the NPU through its `/dev/dri/card*` node, which belongs to `video`; `60-godwit-rknpu.rules` hands just the NPU's card node to `render`, so the service doesn't get the display's node too. |
+| Language models | `rkllm-runtime` (Rockchip's `librkllmrt.so`), `godwit-llm-model` (the converted models: the command model, and the question model when the build has one, with `models.env` naming them; chosen by `GODWIT_RKLLM_MODEL` and `GODWIT_RKLLM_CONVERSE_MODEL`, see [Choosing the models](#choosing-the-models-and-how-much-memory-to-buy)) and `godwit-llm` (the service, with `GODWIT_LLM_BACKEND=rkllm` and `GODWIT_LLM_TEMPLATE=qwen3`, reading `models.env` and then `/data/llm/models.env`). Rockchip's runtime finds the NPU through its `/dev/dri/card*` node, which belongs to `video`; `60-godwit-rknpu.rules` hands just the NPU's card node to `render`, so the service doesn't get the display's node too. |
 | perf | Left out: the profiler from this Yocto release does not build against a 6.1 kernel. |
 
 ## Not done yet
