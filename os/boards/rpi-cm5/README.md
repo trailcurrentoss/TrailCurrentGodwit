@@ -149,6 +149,9 @@ in `meta-rpi-cm5/dynamic-layers/godwit/`.
 | `godwit-storage` and `init=/usr/sbin/godwit-preinit` on the kernel command line | Separate partitions for the system, personal data and maps, and a factory reset that erases everything personal |
 | `godwit-kms-config`, run before the HMI starts | A Pi 5/CM5 has two DRM cards: v3d (rendering only) and vc4 (HDMI and DSI). Qt's eglfs opens the first, which may be v3d. This points it at the card with a connected display. |
 | `ENABLE_I2C = "1"`, `i2c-dev` loaded at boot, and `70-godwit-gnss.rules` | Turns on the header's I2C bus (`1f00074000.i2c`) and names it `/dev/gnss-i2c`, which the HMI reads. |
+| `godwit-eeprom` | Keeps the bootloader (the SPI EEPROM) on a pinned release (2026-12-02) with Godwit's settings in `recipes-bsp/godwit-eeprom/files/boot.conf`: NVMe first (`BOOT_ORDER=0xf416`), no network install, no HDMI diagnostics screen, and the fan held off after shutdown (`POWER_OFF_ON_HALT=0`). At boot it compares the running bootloader with the image's; when they differ it puts the update on `/boot` and the bootloader writes it itself at the next restart. A newer bootloader is left alone, and so is a Pi with `/data/eeprom/keep`. On a Pi 5 this took the time to the HMI from 22 s to 13 s. `journalctl -u godwit-eeprom` says what it did. |
+| `godwit-wifi` | Turns Wi-Fi power saving off when `wlan0` appears. With it on, the Pi stays associated but misses replies now and then. |
+| `godwit-llm`, with `llama-cpp` and `godwit-llm-model` | Hey Peregrine's language model for anything the HMI's own phrases miss: Qwen3 1.7B on three CPU cores through llama.cpp, about 1 GB on the root partition. See [the LLM's README](../../../llm/README.md#raspberry-pi-cpu-llamacpp). |
 
 **`cm5-dsi-7inch`: 7" DSI touch panel on CAM/DISP 0**
 
@@ -164,7 +167,7 @@ in `meta-rpi-cm5/dynamic-layers/godwit/`.
 | Kernel log (`sudo dmesg`) shows `error -71` or `device not accepting address` | A USB port or cable problem. Try another port on the computer, preferably one directly on the machine rather than a hub. |
 | "no NVMe drive appeared" | Power off and check the drive is seated in the M.2 slot and screwed down. Some base boards need a switch or jumper to power the M.2 slot; check the board's wiki. |
 | "no godwit-image image in ..." | That image hasn't been built for `raspberrypi5`. Build it, or pass `--image FILE`. |
-| Rainbow screen or a Raspberry Pi boot diagnostics screen, then retries | The bootloader isn't trying NVMe. Its `BOOT_ORDER` setting (in the CM5's EEPROM) must include `6` (NVMe), for example `0xf461`. The diagnostics screen shows the current value. To change it, see Raspberry Pi's [bootloader configuration](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#BOOT_ORDER) docs; on a CM5 it's updated with `rpiboot -d recovery5` from `tools/usbboot`. |
+| Rainbow screen or a Raspberry Pi boot diagnostics screen, then retries | The bootloader isn't trying NVMe. Its `BOOT_ORDER` setting (in the CM5's EEPROM) must include `6` (NVMe), for example `0xf461`; once Godwit has booted, `godwit-eeprom` sets `0xf416`. The diagnostics screen shows the current value. To change it, see Raspberry Pi's [bootloader configuration](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#BOOT_ORDER) docs; on a CM5 it's updated with `rpiboot -d recovery5` from `tools/usbboot`. |
 | An older OS on the CM5's eMMC boots instead | The bootloader tries eMMC before NVMe. Put `6` first in `BOOT_ORDER` (for example `0xf416`), or erase the eMMC. |
 | Boot stops at `Waiting for root device /dev/nvme0n1p2` | The kernel can't see the drive. Check the serial console for PCIe errors, and that `config.txt` on the boot partition has `dtparam=pciex1`. |
 | Black screen, boot messages stop | Log in on the serial console or SSH and run `journalctl -u godwit-hmi -b`. "no connected display found" means no display was detected: for HDMI, check the cable and that it's in the first HDMI port; for the DSI panel, see the next row. |
@@ -183,8 +186,7 @@ everything on it, including map bundles, so have a bundle ready to copy back.
   USB audio device; there is no board-specific audio setup yet.
 - **Wi-Fi/BT**: only on CM5 modules with the wireless option. Not yet
   tested with the HMI's Settings and Phone screens.
-- **Voice assistant**: the CM5 has no NPU, so there is no language model.
-  The wake word and the patterns in `Intents.js` are in its image (not yet
-  tested on a CM5); a request the patterns miss gets the help answer.
+- **Voice assistant**: the language model runs on the CPU (`godwit-llm`,
+  above). Tested on a Pi 5; not yet on a CM5.
 - **Wiring diagram**: there is no CM5 header diagram yet. The GNSS pins are
   the same physical pins as on the Q6A.

@@ -20,12 +20,12 @@ RPI_EXTRA_CONFIG:append:rpi = "\n# Pi 5 fan connector: the kernel drives the fan
 # Only for a supply that really gives 5 A; a weaker one browns out the Pi.
 RPI_EXTRA_CONFIG:append:rpi = "\n# The supply delivers 5 A: let the USB ports draw 1.6 A\nusb_max_current_enable=1\n"
 
-# The TrailCurrent boot logo, drawn by the kernel (fullscreen_logo) as soon as
-# the panel comes up, instead of the firmware's rainbow square and boot text.
-# The image is portrait, turned like the HMI; see tools/make-bootlogo.py.
+# A dark screen until the HMI comes up, on the DSI panel or an HDMI screen:
+# no rainbow square from the firmware, no kernel logo, no console cursor and
+# no login prompt (godwit-console).
 DISABLE_SPLASH:rpi = "1"
-CMDLINE:append:rpi = " fullscreen_logo=1 fullscreen_logo_name=godwit-logo.tga vt.global_cursor_default=0"
-IMAGE_INSTALL:append = " godwit-bootlogo"
+CMDLINE:append:rpi = " logo.nologo vt.global_cursor_default=0"
+IMAGE_INSTALL:append = " godwit-console"
 
 # The Wi-Fi regulatory database. Without it the kernel logs "failed to load
 # regulatory.db" and the radio keeps to the most restrictive world settings.

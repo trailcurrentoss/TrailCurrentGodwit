@@ -7,14 +7,20 @@
 # and eglfs opens the first card unless told otherwise, so find the card
 # with a connected output and write it to the config eglfs reads
 # (QT_QPA_EGLFS_KMS_CONFIG).
+#
+# A DSI connector reports connected whenever its panel overlay is loaded,
+# panel or not, so the same image can run on a DSI panel or an HDMI screen:
+# a connected HDMI or DisplayPort screen comes first, any other output after.
 set -eu
 
-for status in /sys/class/drm/card*-*/status; do
-    grep -qx connected "$status" 2>/dev/null || continue
-    card=${status#/sys/class/drm/}
-    card=${card%%-*}
-    printf '{ "device": "/dev/dri/%s" }\n' "$card" > "$XDG_RUNTIME_DIR/kms.json"
-    exit 0
+for pattern in '*-HDMI-*' '*-DP-*' '*'; do
+    for status in /sys/class/drm/card$pattern/status; do
+        grep -qx connected "$status" 2>/dev/null || continue
+        card=${status#/sys/class/drm/}
+        card=${card%%-*}
+        printf '{ "device": "/dev/dri/%s" }\n' "$card" > "$XDG_RUNTIME_DIR/kms.json"
+        exit 0
+    done
 done
 
 echo "godwit-kms-config: no connected display found" >&2

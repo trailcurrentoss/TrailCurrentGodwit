@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the Raspberry Pi bootloader on the image's version and settings
+Documentation=file:///usr/libexec/godwit-eeprom
+ConditionPathExists=/proc/device-tree/chosen/bootloader/build-timestamp
+RequiresMountsFor=/boot /data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/godwit-eeprom
+
+[Install]
+WantedBy=multi-user.target

@@ -5,23 +5,21 @@ phrases do not cover, the HMI (`hmi/src/llm.*`) passes your words to this
 service, and the model turns them into one of the HMI's commands, written as
 JSON. When it is no command (a question, "tell me a bedtime story"), the HMI
 asks the model again, this time to answer, and speaks the answer a sentence at
-a time as it is written. Nothing leaves the head unit, and the model runs on
-the board's NPU (the part of the chip built for AI), not on the processor's
-cores.
+a time as it is written. Nothing leaves the head unit. Where the board has an
+NPU (the part of the chip built for AI) the model runs there, not on the
+processor's cores; the Raspberry Pi has none, so it runs on the CPU.
 
 | Board | Model | NPU and runtime |
 |---|---|---|
 | Radxa Dragon Q6A | Llama 3.2 1B | Qualcomm Hexagon, through Qualcomm Genie |
-| Seeed reComputer RK3588 and RK3576 | Qwen3 1.7B | Rockchip NPU, through Rockchip RKLLM (see [Rockchip NPU](#rockchip-npu-rkllm)) |
-
-The Raspberry Pi boards have no NPU, so they run without a language model and
-the HMI understands only its own phrases.
+| Seeed reComputer RK3588 and RK3576 | Qwen3 1.7B for commands; Qwen3 4B for questions on the RK3588 by default. Chosen per build or per box ([Choosing the models](../os/boards/recomputer-rk/README.md#choosing-the-models-and-how-much-memory-to-buy)) | Rockchip NPU, through Rockchip RKLLM (see [Rockchip NPU](#rockchip-npu-rkllm)) |
+| Raspberry Pi 5 and CM5 | Qwen3 1.7B, 4-bit (Q4_0) | No NPU: three of the four CPU cores, through llama.cpp (see [Raspberry Pi](#raspberry-pi-cpu-llamacpp)) |
 
 `godwit_llm.py` is adapted from TrailCurrent Peregrine's `genie_server.py` and
 serves the same Ollama-style API on `127.0.0.1:11434`:
 
 ```
-GET  /               {"status": "ok"} once the model is on the NPU (503 while it loads)
+GET  /               {"status": "ok"} once the model is loaded (503 while it loads)
 POST /api/generate   {"system": "...", "prompt": "..."}  ->  {"response": "...", "done": true}
 POST /api/chat       {"messages": [{"role", "content"}], "prefill": "...", "stop": ["..."]}
                      ->  {"response": "...", "done": true}
@@ -55,14 +53,16 @@ time. RKLLM keeps its work on the last prompt it read, and reuses it for a new
 prompt that starts the same way, so only the driver's words cost anything. A
 conversation's prompt replaces that work, so the HMI reads the examples again
 (`Llm::warmCommands()`, one token of answer) when the model comes up and after
-every conversation, while the answer is still being spoken. That is the
-difference between 7–8 s and 0.6–1.2 s for a command on the RK3576, and
-between 3.7 s and 0.5–1.4 s on the RK3588.
+every conversation, while the answer is still being spoken. With a separate
+question model (below) a conversation no longer replaces it, so the warm-up
+just finds the examples already read. That is the
+difference between 7-8 s and 0.6-1.2 s for a command on the RK3576, and
+between 3.7 s and 0.5-1.4 s on the RK3588.
 
 ### Conversation
 
 What is no command the HMI sends with `"stream": true` and `"max_tokens": 400`
-(a short story is 300–400 tokens), a system prompt for an answer that is read
+(a short story is 300-400 tokens), a system prompt for an answer that is read
 aloud (plain sentences, two or three unless asked for more, no lists or
 markdown, and that it is offline, so it can't know news, weather or prices),
 the date and time, and the last three exchanges if the last was under three
@@ -70,6 +70,42 @@ minutes ago, so a follow-up question makes sense. The HMI splits the stream
 into sentences, takes out any markdown and list numbers, and queues each
 sentence for Piper as soon as it ends, so the voice starts after the first
 sentence instead of the whole answer. Cancel or "Hey Peregrine" stops it.
+
+Starting the voice sooner, on the first clause or on whatever words were
+written just before the voice ran dry, was tried on 6 Dec 2026 and taken
+out: Qwen3 4B writes at about the speed Piper speaks (14-19 characters a
+second against about 14), so the voice caught up with it, and the answer came
+out in awkward pauses or fragments. Whole sentences sound natural.
+
+### Two models: commands and questions
+
+On the Rockchip boards the service can hold two models at once. Set
+`RKLLM_CONVERSE_MODEL` and it loads that one as well, after the command model
+(so commands work first), and sends every streamed request, which is what the
+HMI's conversation uses, to it. Commands, which are not streamed, stay on
+`RKLLM_MODEL`. If the second model fails to load, questions fall back to the
+command model and the log says so.
+
+The RK3588's NPU reaches memory through 4 GB address windows (IOMMU domains),
+one per model by default in domain 0. Two models of 2.4 and 4.8 GB don't fit
+one window: the driver logs `RKNPU: failed to allocate IOVA: -12` and the
+runtime `failed to malloc npu memory`. `RKLLM_CONVERSE_DOMAIN` (default 1)
+puts the question model in its own window; `RKLLM_DOMAIN` sets the command
+model's (default 0). Only one request runs on the NPU at a time, whichever
+model it is for.
+
+| Setting | What it does |
+|---|---|
+| `RKLLM_MODEL` | The command model. Empty turns the language model off: the service says so and exits, and the HMI uses its own phrases alone. |
+| `RKLLM_CONVERSE_MODEL` | The question model. Unset or empty: the command model answers questions too. |
+| `RKLLM_DOMAIN`, `RKLLM_CONVERSE_DOMAIN` | Their NPU address windows (0 and 1) |
+| `GODWIT_LLM_LABEL`, `GODWIT_LLM_CONVERSE_LABEL` | Their names in replies and the log |
+
+On the reComputers `godwit-llm.service` takes these from
+`/usr/share/godwit/llm/models.env` (written by `godwit-llm-model` from the
+build's settings) and then `/data/llm/models.env` (a box's own choice, which
+wins). How to choose and deploy models, with or without rebuilding, is in
+[Choosing the models](../os/boards/recomputer-rk/README.md#choosing-the-models-and-how-much-memory-to-buy).
 
 The model knows only what it learnt in training. It can be wrong, more often
 the smaller the format (see [the two NPUs](#the-two-rockchip-npus)).
@@ -168,7 +204,7 @@ from Qwen's Hugging Face download, once for each chip:
 | Time to convert on a 20-core desktop with no GPU | About 25 minutes | About 24 hours (23 h 41 min) |
 
 The step-by-step guide, from the download to the build, is in
-[os/boards/recomputer-rk/README.md](../os/boards/recomputer-rk/README.md#how-the-model-file-is-made).
+[os/boards/recomputer-rk/README.md](../os/boards/recomputer-rk/README.md#how-a-model-file-is-made).
 The build picks up the files from the folder that `GODWIT_RKLLM_MODEL_DIR`
 names. Without it, the image builds without the language model.
 
@@ -184,18 +220,18 @@ to spare. Measured on the bench on 5 Dec 2026:
 | Rated | 6 TOPS (INT8) | 6 TOPS (INT8) |
 | Model format | w8a8 (8-bit weights) | w4a16 (4-bit weights) |
 | Model file | 2.37 GB | 1.52 GB |
-| Model loaded and ready after the service starts | 2.6–4.6 s | 2.8–2.9 s |
+| Model loaded and ready after the service starts | 2.6-4.6 s | 2.8-2.9 s |
 | First word of an answer | 0.25 s | 0.35 s |
 | Writing speed | about 11 tokens/s | about 10 tokens/s |
-| Command, examples already read | 0.5–1.4 s | 0.6–1.2 s |
-| Command, examples read first | 3.7 s (4.7 s while the box is still starting) | 7.4–8.3 s |
+| Command, examples already read | 0.5-1.4 s | 0.6-1.2 s |
+| Command, examples read first | 3.7 s (4.7 s while the box is still starting) | 7.4-8.3 s |
 | Memory: the service | not measured | 1.29 GB, of which 0.95 GB is the NPU's buffers |
 | Memory: whole box at start, HMI running | 2.8 GB | 2.0 GB |
 
 How the writing speed was measured: the same short question answered with
 "OK", then with an answer long enough to reach the 96-token limit; the
 difference in time over the difference in tokens. Both speeds are faster than
-Piper speaks (about 3.5–4 tokens/s), so a spoken answer never waits for the
+Piper speaks (about 3.5-4 tokens/s), so a spoken answer never waits for the
 model once it has started.
 
 **Why the formats differ.** Writing each token means reading every weight once,
@@ -225,7 +261,10 @@ converts w8a8 for the RK3576 is still to be checked.
 |---|---|
 | `/usr/libexec/godwit-llm/godwit_llm.py`, `godwit-llm.service` | `godwit-llm` recipe (`os/boards/recomputer-rk/meta-recomputer-rk/dynamic-layers/godwit/recipes-godwit/godwit-llm`) |
 | `/usr/lib/librkllmrt.so` | `rkllm-runtime` |
-| `/usr/share/godwit/llm/model.rkllm` | `godwit-llm-model`, the converted file for that chip |
+| `/usr/share/godwit/llm/model.rkllm` | `godwit-llm-model`: the command model, converted for that chip |
+| `/usr/share/godwit/llm/converse.rkllm` | `godwit-llm-model`: the question model, when the build has one (RK3588 by default) |
+| `/usr/share/godwit/llm/models.env` | `godwit-llm-model`: the build's choice of models, read by `godwit-llm.service` |
+| `/data/llm/models.env`, `/data/llm/*.rkllm` | Optional: a box's own models, without rebuilding. A factory reset erases them. |
 
 The service runs as the user `godwit-llm` in the `render` group, because the
 NPU appears as a graphics render device. To check the NPU by hand:
@@ -241,3 +280,61 @@ once the model is loaded.
 
 Licences: Qwen3 is Apache-2.0. Rockchip's runtime comes in binary form under
 the licence in the rknn-llm repository (BSD-3-Clause and MIT).
+
+## Raspberry Pi (CPU, llama.cpp)
+
+The Pi 5 and CM5 have no NPU, so `godwit-llm` runs the model on the CPU with
+`GODWIT_LLM_BACKEND=llamacpp`. The `LlamaCpp` class starts `llama-server`
+(llama.cpp) on the loopback (`127.0.0.1:11435`), waits for its `/health`, and
+passes each request to its `/completion`, streamed. The HMI still talks to
+`godwit_llm.py` on port 11434 and sees the same API as on the other boards.
+llama.cpp keeps the start of the last prompt, so the command examples the HMI
+sends first are read once; after a conversation they are read again
+(about 1 s).
+
+The model is unsloth's 4-bit `Qwen3-1.7B-Q4_0.gguf` (1.06 GB), the same Qwen3
+1.7B the reComputers run. Measured on a Pi 5 (8 GB) with `llama-bench`, three
+threads on cores 1 to 3:
+
+| Quantization | Reading the prompt | Writing |
+|---|---|---|
+| Q4_0 (chosen) | 58 tokens/s | 9.0 tokens/s |
+| Q4_K_M | 37 tokens/s | 8.6 tokens/s |
+
+llama.cpp has to be built for the Cortex-A76 (`GGML_CPU_ARM_ARCH`): the image
+is otherwise tuned for plain armv8-a, and without the A76's dot product
+instructions prompt reading ran at 10 tokens/s.
+
+On the Pi a command the patterns miss takes about 1 s in the model. A question
+takes 2 to 3 s to read, then the answer is spoken a sentence at a time while
+it is written, at about 6 tokens/s while the HMI's voice is also speaking.
+
+| Path | From |
+|---|---|
+| `/usr/libexec/godwit-llm/godwit_llm.py`, `godwit-llm.service` | `godwit-llm` recipe (`os/boards/rpi-cm5/meta-rpi-cm5/dynamic-layers/godwit/recipes-godwit/godwit-llm`) |
+| `/usr/bin/llama-server` and its libraries | `llama-cpp` recipe (`meta-rpi-cm5/recipes-ml/llama-cpp`), packages `llama-cpp-server` and `llama-cpp`; `llama-cpp-bench` is built but not in the image |
+| `/usr/share/godwit/llm/model.gguf` | `godwit-llm-model` (`meta-rpi-cm5/recipes-ml/godwit-llm-model`), pinned by checksum |
+| `/data/llm/models.env` | Optional: a box's own `LLAMA_MODEL` and other settings, without rebuilding. A factory reset erases it. |
+
+The service runs as `godwit-llm`, held to cores 1 to 3 at low priority
+(`CPUAffinity=1-3`, `Nice=10`), so the HMI keeps core 0. Its settings:
+
+| Variable | Default |
+|---|---|
+| `LLAMA_MODEL` | `/usr/share/godwit/llm/model.gguf`. Empty turns the language model off. |
+| `LLAMA_THREADS`, `LLAMA_THREADS_BATCH` | 3 and 3: threads for writing and for reading the prompt |
+| `LLAMA_CONTEXT` | 2048 tokens |
+| `LLAMA_PORT` | 11435, llama-server's own port on the loopback |
+
+To check it by hand:
+
+```sh
+journalctl -u godwit-llm -b
+python3 -c 'import urllib.request as u; print(u.urlopen("http://127.0.0.1:11434/").read().decode())'
+```
+
+`GET /` answers `{"status": "ok", "backend": "cpu", "runtime": "llamacpp", ...}`
+once the model is loaded (about 5 s after boot). llama-server's log lines
+`prompt eval time` and `eval time` give the speed of each request.
+
+Licences: Qwen3 is Apache-2.0, llama.cpp is MIT.

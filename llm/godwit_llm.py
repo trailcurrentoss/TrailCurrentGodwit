@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""Godwit's language model on the board's NPU, behind a loopback HTTP API.
+"""Godwit's language model on the board's NPU (or CPU), behind a loopback
+HTTP API.
 
-The model runs on the NPU through one of two runtimes, chosen by
-GODWIT_LLM_BACKEND:
+The model runs through one of three runtimes, chosen by GODWIT_LLM_BACKEND:
 
-  genie  Qualcomm Genie (libGenie.so) on the Dragon Q6A's Hexagon v68, with
-         Radxa's compiled Llama 3.2 1B (the default)
-  rkllm  Rockchip RKLLM (librkllmrt.so) on the RK3588 / RK3576 NPU of the
-         Seeed reComputers, with a model converted by rkllm-toolkit
-         (llm/rkllm/convert_model.py)
+  genie     Qualcomm Genie (libGenie.so) on the Dragon Q6A's Hexagon v68,
+            with Radxa's compiled Llama 3.2 1B (the default)
+  rkllm     Rockchip RKLLM (librkllmrt.so) on the RK3588 / RK3576 NPU of the
+            Seeed reComputers, with a model converted by rkllm-toolkit
+            (llm/rkllm/convert_model.py)
+  llamacpp  llama.cpp's llama-server on the CPU, with a GGUF model, for the
+            Raspberry Pi 5 and CM5, which have no NPU. This service starts it
+            on a loopback port of its own. It answers what the HMI's phrase
+            matching does not, so it only works while someone is asking.
 
 GODWIT_LLM_TEMPLATE names the model's chat template: llama3 (the default)
 or qwen3 (Qwen3 and Qwen3.5, answering without thinking).
 
-The model is loaded onto the NPU once at start and stays resident, so a
-request costs only its tokens.
+The model is loaded once at start and stays resident, so a request costs
+only its tokens.
 
 The API is the Ollama-style one TrailCurrent Peregrine's genie_server.py
 serves, which this file is adapted from:
@@ -40,20 +44,43 @@ and to answer, streamed, whatever is not a command.
 Standard library only; bound to 127.0.0.1.
 
 Environment:
-  GODWIT_LLM_BACKEND  genie or rkllm (default genie)
+  GODWIT_LLM_BACKEND  genie, rkllm or llamacpp (default genie)
   GODWIT_LLM_TEMPLATE llama3 or qwen3 (default llama3)
   GENIE_DIR     the Genie model bundle (default /usr/share/godwit/llm)
   GENIE_CONFIG  its Genie dialog config (default <GENIE_DIR>/godwit-genie-config.json)
-  RKLLM_MODEL   the .rkllm model (default /usr/share/godwit/llm/model.rkllm)
+  RKLLM_MODEL   the .rkllm model (default /usr/share/godwit/llm/model.rkllm);
+                empty turns the language model off: the service exits at
+                once and the HMI uses its own phrase matching alone
   RKLLM_LIB     the RKLLM runtime (default librkllmrt.so, found by the loader)
   RKLLM_CONTEXT its context in tokens (default 2048, as convert_model.py makes it)
+  RKLLM_DOMAIN  the NPU address space (IOMMU domain) the model is loaded into
+                (default 0). The RK3588's NPU sees memory through 4 GB
+                windows, one per domain: a second model loaded next to
+                another needs its own (1), or the driver runs out of room
+                ("failed to allocate IOVA")
+  RKLLM_CONVERSE_MODEL  optional second .rkllm model for conversation: streamed
+                requests (the HMI's answers) go to it, everything else
+                (commands) stays on RKLLM_MODEL. Unset: one model for both
+  RKLLM_CONVERSE_DOMAIN its NPU address space (default 1)
+  GODWIT_LLM_CONVERSE_LABEL  its name in replies (default qwen3:4b-npu)
+  LLAMA_SERVER  llama-server (default /usr/bin/llama-server)
+  LLAMA_MODEL   the .gguf model (default /usr/share/godwit/llm/model.gguf);
+                empty turns the language model off, as RKLLM_MODEL does
+  LLAMA_PORT    llama-server's loopback port (default 11435)
+  LLAMA_CONTEXT its context in tokens (default 2048)
+  LLAMA_THREADS CPU threads it writes an answer with (default 3, which
+                leaves a core to the HMI); LLAMA_THREADS_BATCH reads the
+                prompt (default 3: the service is held to three cores, and
+                a fourth thread there only slows the others)
   LLM_HOST, LLM_PORT  where to listen (default 127.0.0.1:11434)
 """
 
 import ctypes
+import http.client
 import json
 import os
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -80,6 +107,18 @@ MAX_NEW_TOKENS = 96
 # is what llm/rkllm/convert_model.py converts the model for.
 MAX_TOKENS_LIMIT = 512
 RKLLM_CONTEXT = int(os.getenv("RKLLM_CONTEXT", "2048"))
+RKLLM_DOMAIN = int(os.getenv("RKLLM_DOMAIN", "0"))
+RKLLM_CONVERSE_MODEL = os.getenv("RKLLM_CONVERSE_MODEL", "")
+RKLLM_CONVERSE_DOMAIN = int(os.getenv("RKLLM_CONVERSE_DOMAIN", "1"))
+CONVERSE_LABEL = os.getenv("GODWIT_LLM_CONVERSE_LABEL", "qwen3:4b-npu")
+LLAMA_SERVER = os.getenv("LLAMA_SERVER", "/usr/bin/llama-server")
+LLAMA_MODEL = os.getenv("LLAMA_MODEL", "/usr/share/godwit/llm/model.gguf")
+LLAMA_PORT = int(os.getenv("LLAMA_PORT", "11435"))
+LLAMA_CONTEXT = int(os.getenv("LLAMA_CONTEXT", "2048"))
+LLAMA_THREADS = int(os.getenv("LLAMA_THREADS", "3"))
+LLAMA_THREADS_BATCH = int(os.getenv("LLAMA_THREADS_BATCH", "3"))
+# What the model runs on, for the log and GET /
+DEVICE = "CPU" if BACKEND == "llamacpp" else "NPU"
 
 # Genie C API (GenieCommon.h, GenieDialog.h)
 GENIE_STATUS_SUCCESS = 0
@@ -346,8 +385,10 @@ class Rkllm:
     _RUN_NORMAL, _RUN_WAITING, _RUN_FINISH, _RUN_ERROR = 0, 1, 2, 3
     _INPUT_PROMPT = 0
     _INFER_GENERATE = 0
+    # One query at a time on the NPU, whichever model it is for
+    _npu_lock = threading.Lock()
 
-    def __init__(self):
+    def __init__(self, model_path=None, domain=None):
         L = self._lib = ctypes.CDLL(RKLLM_LIB, mode=ctypes.RTLD_GLOBAL)
         L.rkllm_createDefaultParam.restype = _RkllmParam
         L.rkllm_createDefaultParam.argtypes = []
@@ -365,7 +406,7 @@ class Rkllm:
             fn.restype = ctypes.c_int
             fn.argtypes = args
         self.version = "rkllm"
-        self._lock = threading.Lock()
+        self._lock = Rkllm._npu_lock
         self._handle = ctypes.c_void_p()
         # Set per query: where the callback puts the text, the stops, how
         # many tokens it may write and who hears each piece as it comes
@@ -379,7 +420,7 @@ class Rkllm:
         self._cb = self._Callback(self._on_result)
 
         param = L.rkllm_createDefaultParam()
-        self._model_path = RKLLM_MODEL.encode()
+        self._model_path = (model_path or RKLLM_MODEL).encode()
         param.model_path = self._model_path
         param.max_context_len = RKLLM_CONTEXT
         param.max_new_tokens = MAX_TOKENS_LIMIT
@@ -388,6 +429,7 @@ class Rkllm:
         param.temperature = 0.8
         param.skip_special_token = True
         param.is_async = False
+        param.extend_param.base_domain_id = RKLLM_DOMAIN if domain is None else domain
         callbacks = _RkllmCallbacks()
         callbacks.result_callback = ctypes.cast(self._cb, ctypes.c_void_p)
         status = L.rkllm_init(ctypes.byref(self._handle), ctypes.byref(param), ctypes.byref(callbacks))
@@ -457,9 +499,97 @@ class Rkllm:
                 self._handle = ctypes.c_void_p()
 
 
-BACKENDS = {"genie": Genie, "rkllm": Rkllm}
+class LlamaCpp:
+    """llama.cpp's llama-server on the CPU, started here on its own loopback
+    port with the model loaded, and kept running. Same interface as Genie.
+    Each request reuses whatever its prompt shares with the one before
+    (cache_prompt), so the command examples are read once."""
+
+    def __init__(self):
+        self.version = "llama.cpp"
+        self._lock = threading.Lock()
+        self._proc = subprocess.Popen(
+            [LLAMA_SERVER, "--model", LLAMA_MODEL, "--host", "127.0.0.1", "--port", str(LLAMA_PORT),
+             "--ctx-size", str(LLAMA_CONTEXT), "--parallel", "1",
+             "--threads", str(LLAMA_THREADS), "--threads-batch", str(LLAMA_THREADS_BATCH)],
+            stdin=subprocess.DEVNULL)
+        # 503 while it loads the model, 200 once it is ready
+        deadline = time.monotonic() + 300
+        while True:
+            if self._proc.poll() is not None:
+                raise RuntimeError(f"llama-server exited with {self._proc.returncode}")
+            if time.monotonic() > deadline:
+                self.close()
+                raise RuntimeError("llama-server did not load the model in 300 s")
+            try:
+                conn = http.client.HTTPConnection("127.0.0.1", LLAMA_PORT, timeout=5)
+                conn.request("GET", "/health")
+                if conn.getresponse().status == 200:
+                    conn.close()
+                    break
+                conn.close()
+            except OSError:
+                pass
+            time.sleep(0.5)
+
+    def generate(self, prompt, stop=(), max_tokens=MAX_NEW_TOKENS, on_text=None):
+        """The answer to one prompt, ended at the first stop string (kept) or
+        after max_tokens tokens. on_text(piece) gets the text as it is written
+        and returns False to end the answer there: closing the connection
+        stops llama-server writing it. One query at a time."""
+        body = {"prompt": prompt, "n_predict": max_tokens, "stop": list(stop), "stream": True,
+                "cache_prompt": True, "temperature": 0, "top_k": 1}
+        chunks, ended = [], False
+        with self._lock:
+            conn = http.client.HTTPConnection("127.0.0.1", LLAMA_PORT, timeout=120)
+            try:
+                conn.request("POST", "/completion", json.dumps(body), {"Content-Type": "application/json"})
+                resp = conn.getresponse()
+                if resp.status != 200:
+                    detail = resp.read(300).decode("utf-8", errors="replace")
+                    if "context" in detail:
+                        raise OverflowError(f"the prompt does not fit the context: {detail}")
+                    raise RuntimeError(f"llama-server answered {resp.status}: {detail}")
+                # Server-sent events: one "data: {...}" line per piece
+                for line in resp:
+                    if not line.startswith(b"data:"):
+                        continue
+                    data = json.loads(line[5:])
+                    piece = data.get("content", "")
+                    # The stop string ends the answer and is kept, as the
+                    # NPU backends keep it
+                    if data.get("stop") and data.get("stopping_word"):
+                        piece += data["stopping_word"]
+                    if piece:
+                        chunks.append(piece)
+                        if on_text is not None and on_text(piece) is False:
+                            ended = True
+                            break
+                    if data.get("stop"):
+                        break
+            except (OSError, ValueError) as e:
+                if not ended:
+                    raise RuntimeError(f"llama-server: {e!r}") from e
+            finally:
+                conn.close()
+        return "".join(chunks).strip()
+
+    def close(self):
+        """Stop llama-server, which frees the model"""
+        if self._proc.poll() is None:
+            self._proc.terminate()
+            try:
+                self._proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+
+
+BACKENDS = {"genie": Genie, "rkllm": Rkllm, "llamacpp": LlamaCpp}
 
 genie = None
+# The conversation model when RKLLM_CONVERSE_MODEL is set and loaded; streamed
+# requests use it, and fall back to genie without it
+converse = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -477,7 +607,7 @@ class Handler(BaseHTTPRequestHandler):
         elif genie is None:
             self._reply(503, {"status": "loading"})
         else:
-            self._reply(200, {"status": "ok", "backend": "npu", "runtime": BACKEND, BACKEND: genie.version})
+            self._reply(200, {"status": "ok", "backend": DEVICE.lower(), "runtime": BACKEND, BACKEND: genie.version})
 
     def do_POST(self):
         if self.path not in ("/api/generate", "/api/chat"):
@@ -547,9 +677,12 @@ class Handler(BaseHTTPRequestHandler):
                 return False
 
         gone = threading.Event()
+        # Conversation goes to the conversation model when there is one
+        model = converse or genie
+        label = CONVERSE_LABEL if converse else MODEL_LABEL
 
         def on_text(piece):
-            if gone.is_set() or not send({"model": MODEL_LABEL, "response": piece, "done": False}):
+            if gone.is_set() or not send({"model": label, "response": piece, "done": False}):
                 gone.set()
                 return False
             return True
@@ -558,7 +691,7 @@ class Handler(BaseHTTPRequestHandler):
         if prefill and not on_text(prefill):
             return
         try:
-            text = genie.generate(prompt, stop, max_tokens, on_text)
+            text = model.generate(prompt, stop, max_tokens, on_text)
         except (OverflowError, RuntimeError) as e:
             log(f"generate failed: {e}")
             send({"error": str(e), "done": True})
@@ -567,8 +700,8 @@ class Handler(BaseHTTPRequestHandler):
         if gone.is_set():
             log(f"stopped after {took:.2f}s: the client went away")
             return
-        log(f"streamed in {took:.2f}s: {len(text)} characters")
-        send({"model": MODEL_LABEL, "response": "", "done": True, "total_duration": int(took * 1e9)})
+        log(f"streamed in {took:.2f}s: {len(text)} characters ({label})")
+        send({"model": label, "response": "", "done": True, "total_duration": int(took * 1e9)})
 
     def log_message(self, fmt, *args):
         pass
@@ -579,7 +712,7 @@ class Server(HTTPServer):
 
 
 def main():
-    global genie
+    global genie, converse
     # systemd stops the service with SIGTERM: free the model first (close())
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -592,7 +725,12 @@ def main():
             f"expected one of {sorted(BACKENDS)} and {sorted(TEMPLATES)}")
         server.shutdown()
         sys.exit(1)
-    log(f"listening on {HOST}:{PORT}, loading {RKLLM_MODEL if BACKEND == 'rkllm' else GENIE_DIR} with {BACKEND}")
+    if (BACKEND == "rkllm" and not RKLLM_MODEL) or (BACKEND == "llamacpp" and not LLAMA_MODEL):
+        log("RKLLM_MODEL or LLAMA_MODEL is empty: the language model is turned off")
+        server.shutdown()
+        return
+    model_path = {"rkllm": RKLLM_MODEL, "llamacpp": LLAMA_MODEL}.get(BACKEND, GENIE_DIR)
+    log(f"listening on {HOST}:{PORT}, loading {model_path} with {BACKEND}")
     start = time.monotonic()
     g = None
     try:
@@ -605,10 +743,26 @@ def main():
         server.shutdown()
         sys.exit(1)
     genie = g
-    log(f"ready on the NPU ({BACKEND} {g.version}) after {time.monotonic() - start:.1f}s")
+    log(f"ready on the {DEVICE} ({BACKEND} {g.version}) after {time.monotonic() - start:.1f}s")
+    # Commands work from here; the conversation model loads behind them
+    if BACKEND == "rkllm" and RKLLM_CONVERSE_MODEL:
+        start = time.monotonic()
+        c = None
+        try:
+            c = Rkllm(RKLLM_CONVERSE_MODEL, RKLLM_CONVERSE_DOMAIN)
+            c.generate(build_prompt("Reply with one word.", "hi"))
+            converse = c
+            log(f"conversation model {RKLLM_CONVERSE_MODEL} ready (NPU domain "
+                f"{RKLLM_CONVERSE_DOMAIN}) after {time.monotonic() - start:.1f}s")
+        except Exception as e:
+            log(f"cannot load the conversation model, answering with the command model: {e!r}")
+            if c is not None:
+                c.close()
     stop.wait()
-    log("stopping: freeing the model on the NPU")
+    log(f"stopping: freeing the model on the {DEVICE}")
     server.shutdown()
+    if converse is not None:
+        converse.close()
     genie.close()
 
 

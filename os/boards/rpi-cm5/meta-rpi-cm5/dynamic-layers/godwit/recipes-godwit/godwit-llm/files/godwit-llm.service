@@ -1,0 +1,42 @@
+[Unit]
+Description=Godwit language model on the CPU (llama.cpp)
+Documentation=file:///usr/libexec/godwit-llm/godwit_llm.py
+
+# The model is large; a crash loop must not run the board out of memory
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=godwit-llm
+Group=godwit-llm
+Environment=PYTHONUNBUFFERED=1
+Environment=GODWIT_LLM_BACKEND=llamacpp
+Environment=LLAMA_MODEL=/usr/share/godwit/llm/model.gguf
+Environment=GODWIT_LLM_TEMPLATE=qwen3
+Environment=GODWIT_LLM_LABEL=qwen3:1.7b-cpu
+# A box's own choice of model, which wins over the lines above
+EnvironmentFile=-/data/llm/models.env
+ExecStart=/usr/bin/python3 /usr/libexec/godwit-llm/godwit_llm.py
+# SIGTERM stops llama-server; give that time before SIGKILL
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=300
+# The HMI comes first: the model only ever has three of the four cores
+# (LLAMA_THREADS 3, here kept off core 0) and yields to everything else
+CPUAffinity=1-3
+Nice=10
+CPUWeight=20
+
+# Loopback only, nothing written
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

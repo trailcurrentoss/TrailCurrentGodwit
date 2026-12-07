@@ -211,6 +211,17 @@ the build machine, find it with `lsblk`, and write it with
   `godwit-hmi.service.d/rpi5-dsi-rotation.conf` drop-in. Touch follows the
   rotation. If the picture is upside down for the way the panel is mounted,
   change it to `270`.
+- The same image runs on an HDMI screen instead of the panel. The HMI only
+  makes a quarter turn when its screen is portrait, so on a landscape HDMI
+  screen it stays as it is, and the log says
+  `GODWIT_ROTATION=90 not applied: the screen is 1920x1080, already landscape`.
+- `godwit-eeprom` (from `cm5-godwit`, see the [CM5 README](../rpi-cm5/README.md#what-meta-rpi-cm5-changes))
+  brings the bootloader to the image's version and settings on the first
+  boot, and the bootloader writes it at the next restart. After that the Pi
+  goes from power to the HMI in about 13 s.
+- Hey Peregrine answers questions the HMI's own phrases miss with a language
+  model on the CPU, ready about 5 s after the HMI; see
+  [the LLM's README](../../../llm/README.md#raspberry-pi-cpu-llamacpp).
 - Logging in: `root` has no password (`agl-devel`). Use SSH once Ethernet has
   a DHCP address, or the serial console (GPIO 14/15, 115200 baud).
 - Navigation needs a map bundle in `/data/maps`; see
@@ -222,7 +233,8 @@ the build machine, find it with `lsblk`, and write it with
 |---|---|
 | `overlays/vc4-kms-dsi-waveshare-panel-v2.dtbo` added to `RPI_KERNEL_DEVICETREE_OVERLAYS` | meta-raspberrypi installs only a short list of overlays, without this one |
 | `dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_b` in `config.txt` | Tells the kernel the panel is on DSI1. Add `,dsi0` to use the other connector. |
-| `GODWIT_ROTATION=90` for `godwit-hmi` | The panel is portrait; the HMI is laid out for landscape |
+| `GODWIT_ROTATION=90` for `godwit-hmi` | The panel is portrait; the HMI is laid out for landscape. Applied only on a portrait screen, so HDMI stays landscape. |
+| `DISABLE_SPLASH`, `logo.nologo vt.global_cursor_default=0` on the kernel command line, and `godwit-console` | A dark screen until the HMI comes up, on the panel or HDMI: no rainbow square from the firmware, no kernel logo, no console cursor and no login prompt on the screen (`getty@tty1` is masked; the serial console still has one). |
 | `61-godwit-audio.conf` for WirePlumber | Keeps the Sound Blaster Play! 3 the default output and the default microphone whatever else is plugged in. AGL already ranks USB audio above the Pi's HDMI sound; this ranks the adapter above other USB audio too, so another USB microphone cannot take the assistant's ear. |
 
 The `rpi-can-fd-hat` feature, in the same layer, adds the CAN FD HAT:
@@ -234,9 +246,10 @@ The `rpi-can-fd-hat` feature, in the same layer, adds the CAN FD HAT:
 
 The panel, backlight and touch drivers (`panel-waveshare-dsi-v2`,
 `waveshare-panel-regulator`, `goodix-ts`) are already in the image as modules.
-`cm5-godwit`'s `godwit-kms-config` picks the panel's DRM card because it is the
-one with a connected output; with an HDMI display also plugged in it would
-pick whichever it finds first.
+`godwit-kms-config` (in `meta-godwit`) picks the DRM card with a connected
+output. The DSI connector reports connected whenever its overlay is loaded,
+panel or not, so a connected HDMI screen is preferred, and the panel is used
+otherwise.
 
 ## Troubleshooting
 

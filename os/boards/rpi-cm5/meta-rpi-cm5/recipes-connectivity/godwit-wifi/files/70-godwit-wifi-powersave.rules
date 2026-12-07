@@ -1,0 +1,5 @@
+# Wi-Fi power saving off. With it on, the Pi's Wi-Fi (brcmfmac) can stay
+# associated but stop answering, so the head unit drops off the network
+# (ssh and the phone apps time out, then "no route to host"). The driver keeps
+# the setting from here until it connects.
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="wlan*", RUN+="/usr/sbin/iw dev $name set power_save off"

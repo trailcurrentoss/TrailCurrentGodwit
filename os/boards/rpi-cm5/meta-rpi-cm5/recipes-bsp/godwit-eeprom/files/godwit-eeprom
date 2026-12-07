@@ -1,0 +1,63 @@
+#!/bin/sh
+# Keep the Raspberry Pi's bootloader (its SPI EEPROM) on the version and
+# settings this image ships (/usr/share/godwit/eeprom/boot.conf).
+#
+# When they differ, the update is put on the boot partition and the
+# bootloader writes it itself at the next power-up (its self-update, which
+# works however the Pi boots). Once they match, the update files are removed.
+# A bootloader newer than the image's is left alone, and so is a Pi with
+# /data/eeprom/keep, for someone who sets their own.
+set -eu
+
+SHARE=/usr/share/godwit/eeprom
+BOOT=/boot
+DT=/proc/device-tree/chosen/bootloader/build-timestamp
+
+clear_update() {
+    rm -f "$BOOT/pieeprom.upd" "$BOOT/pieeprom.sig"
+    sync
+}
+
+if [ -e /data/eeprom/keep ]; then
+    echo "bootloader left as it is: /data/eeprom/keep"
+    exit 0
+fi
+
+# The running bootloader's build time: 4 bytes, big-endian
+set -- $(od -An -tu1 "$DT")
+current=$(( ($1 << 24) | ($2 << 16) | ($3 << 8) | $4 ))
+wanted=$(cat "$SHARE/build-timestamp")
+
+if [ "$current" -gt "$wanted" ]; then
+    echo "bootloader built $current is newer than the image's ($wanted): left as it is"
+    clear_update
+    exit 0
+fi
+
+settings() { grep -v '^[[:space:]]*$' | sed 's/[[:space:]]*$//'; }
+if [ "$current" -eq "$wanted" ]; then
+    # Same version: only the settings can differ. Without the firmware's
+    # answer there is nothing to compare, so the flash is not rewritten.
+    if ! running=$(vcgencmd bootloader_config 2>/dev/null); then
+        echo "bootloader is the image's version; its settings cannot be read (vcgencmd), left as it is"
+        exit 0
+    fi
+    if [ "$(printf '%s\n' "$running" | settings)" = "$(settings < "$SHARE/boot.conf")" ]; then
+        echo "bootloader up to date"
+        [ -e "$BOOT/pieeprom.upd" ] && clear_update
+        exit 0
+    fi
+fi
+
+if cmp -s "$SHARE/pieeprom.upd" "$BOOT/pieeprom.upd" 2>/dev/null &&
+   cmp -s "$SHARE/pieeprom.sig" "$BOOT/pieeprom.sig" 2>/dev/null; then
+    echo "bootloader update already waiting for the next power-up"
+    exit 0
+fi
+# The signature last, so a half-copied image is never taken for an update
+cp "$SHARE/pieeprom.upd" "$BOOT/pieeprom.upd.tmp"
+mv "$BOOT/pieeprom.upd.tmp" "$BOOT/pieeprom.upd"
+cp "$SHARE/pieeprom.sig" "$BOOT/pieeprom.sig.tmp"
+mv "$BOOT/pieeprom.sig.tmp" "$BOOT/pieeprom.sig"
+sync
+echo "bootloader update staged (from $current to $wanted, with the image's settings): written at the next power-up"

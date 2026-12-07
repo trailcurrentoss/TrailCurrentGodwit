@@ -10,6 +10,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSGRendererInterface>
 #include <QTimer>
 
@@ -91,11 +92,20 @@ int main(int argc, char *argv[])
         }
     }
     // A panel mounted other than its native way round, such as a portrait DSI
-    // panel fitted in landscape: GODWIT_ROTATION=90/180/270 (clockwise)
+    // panel fitted in landscape: GODWIT_ROTATION=90/180/270 (clockwise).
+    // A quarter turn is for a portrait panel only. The same image may drive
+    // an HDMI screen instead, which is already landscape, so on a landscape
+    // screen 90 and 270 are left out rather than turning it to portrait.
     if (!parser.isSet(simOption)) {
         const int rotation = qEnvironmentVariableIntValue("GODWIT_ROTATION");
-        if (rotation == 90 || rotation == 180 || rotation == 270)
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        const QSize size = screen ? screen->size() : QSize();
+        const bool portrait = size.height() > size.width();
+        if (rotation == 180 || ((rotation == 90 || rotation == 270) && portrait))
             engine.setInitialProperties({ { QStringLiteral("screenRotation"), rotation } });
+        else if (rotation == 90 || rotation == 270)
+            qInfo("GODWIT_ROTATION=%d not applied: the screen is %dx%d, already landscape",
+                  rotation, size.width(), size.height());
         else if (rotation != 0)
             qWarning("GODWIT_ROTATION=%d ignored: use 0, 90, 180 or 270", rotation);
     }
