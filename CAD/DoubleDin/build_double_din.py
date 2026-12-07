@@ -21,7 +21,7 @@ Parts (one PartDesign Body each)
                M5 side-bracket pads, vents, rear-plate posts
     TrayLower  slotted deck on the floor (amplifier)
     TrayUpper  slotted deck above the amplifier (SBC, buck converter), with
-               wire notches in both long edges, front and rear
+               wire pass-through slots along both long edges, front and rear
     Rail       slotted standoff rail; links of it sit on either tray
     RearPlate  Deutsch DTP4 (power), DTM8 (speakers), DTM6 (CAN) on a
                shelf, 2 dual USB-A mounts, 3.5 mm mic jack, SMA x3, vents
@@ -33,6 +33,12 @@ Parts (one PartDesign Body each)
                taller than the DIN opening, so it sits wholly in the bezel
     ClampDSI   clamp ring behind the DSI panel's PCB, screwed to BezelDSI
                (hidden with BezelDSI; swap both in for the UC-595 bezel)
+    RearPlateRK3588  variant rear plate for the Seeed reComputer RK3588: its
+               own ports open through the plate (Seeed's case openings), no
+               USB-A mounts, SMAs and mic jack beside the board (hidden)
+    TrayUpperRK  variant upper tray (the RK platform): printed standoff
+               bosses put the board's I/O edge flush against RearPlateRK3588,
+               and a rear lip screws to the plate (hidden)
 
 Mounting system
     Each tray has rows of X-running slots at row_p pitch. A board whose
@@ -58,7 +64,11 @@ stalls):
     add_board_hardware(doc); add_panel_hardware(doc); add_rear_io(doc)
     add_deutsch(doc, deutsch_dir, plugin_dir); add_aviation(doc)
     build_bezel_dsi(doc); build_clamp_dsi(doc); add_dsi_variant(doc)
-    add_recomputer(doc, recomputer_step); tidy(doc)
+    build_tray(doc, "TrayUpperRK"); build_platform_rk(doc)
+    build_rear_plate(doc, "RearPlateRK3588", rk3588=True)
+    build_rear_housings(doc, plugin_dir, "RearPlateRK3588", "_RK", rk3588=True)
+    add_recomputer(doc, recomputer_step); add_recomputer_hardware(doc)
+    add_deutsch_rk(doc, deutsch_dir, plugin_dir); add_wiring_rk(doc); tidy(doc)
 
 add_sbc and add_buck import the STEP through the GUI to keep its colours,
 which takes about half a minute for the Q6A. q6a_step is Radxa's Dragon Q6A
@@ -283,8 +293,8 @@ PARAMS = [
     ("dsi_comp_h", "5.28 mm", "calipered: tallest component on the panel back; inside the clamp opening, it reaches into the chassis bore"),
     ("dsi_bez_d", "=face_t + dsi_t + dsi_clamp_t", "DSI bezel depth, front face to chassis flange (the clamp ends flush with its back)"),
     ("dsi_fwd", "=dsi_bez_d - bez_d", "how far the DSI bezel's face stands forward of the UC-595 bezel's (Y = -dsi_fwd)"),
-    ("#", "Wire pass-throughs: notches in both long edges of the upper tray, front and rear", ""),
-    ("wire_nd", "14 mm", "notch depth in from the tray edge (about 10 mm clear inside the channel strips)"),
+    ("#", "Wire pass-throughs: closed slots along both long edges of the upper tray, front and rear", ""),
+    ("wire_nd", "14 mm", "pass-through inner edge, in from the tray edge (10 mm clear slot past the wire_bar)"),
     ("wire_nl", "28 mm", "notch length along Y"),
     ("wire_y1", "=tray_y0 + 25 mm", "front notch centre Y (behind the start of the channel strips)"),
     ("wire_y2", "=rail_y0 + rail_l + wire_nl / 2", "rear notch centre Y: starts where the SBC rails end (their rear bolts keep full bearing), ends at the rear-plate posts"),
@@ -292,9 +302,72 @@ PARAMS = [
     ("rc_hpx", "108.8 mm", "board hole pitch along its long side (rails sit under the two hole columns)"),
     ("rc_hpy", "62.4 mm", "board hole pitch along each rail"),
     ("rc_hy_io", "-23 mm", "I/O-side hole row, board Y (board centre origin)"),
-    ("rc_so", "4 mm", "standoff height on the rails: underside parts clear the tray, fan clears the lid"),
-    ("rc_y", "=rail_y0 + rail_slot_m + 2 mm + rc_hpy + rc_hy_io", "board centre Y: I/O edge to the rear, front holes 2 mm inside the rail slot"),
-    ("rc_z", "=ut_z0 + tray_t + rail_h + rc_so", "board bottom Z"),
+    ("rc_so", "10 mm", "standoff boss height on TrayUpperRK: underside parts clear the platform, fan clears the lid"),
+    ("rc_y", "=y_back - rp_t + rc_recess - rc_wall_gap - rc_pcb_w / 2", "board centre Y: the I/O edge sits in the rear plate's inside pocket"),
+    ("rc_z", "=ut_z0 + tray_t + rc_so", "board bottom Z"),
+    ("#", "Variant: reComputer RK3588 flush on the back wall (RearPlateRK3588 + platform TrayUpperRK)", ""),
+    ("rc_pcb_w", "85 mm", "board width, I/O edge to header edge (measured 84.7)"),
+    ("rc_pcb_t", "1.6 mm", "ESTIMATE: board thickness"),
+    ("rc_wall_gap", "0.2 mm", "board I/O edge to the floor of the rear plate's inside pocket (Seeed's case leaves 0.1)"),
+    ("rc_io_over", "2 mm", "measured: the connectors stand this far past the board edge, into the plate"),
+    ("rc_top", "=rc_z + rc_pcb_t", "PCB top Z: the port openings are measured from here"),
+    # Port openings: Seeed's own RK3588 top cover (recomputer_rk3588_top_cover_abs.stp).
+    # Board turned I/O to the rear, so world X = the case's X.
+    ("rc_cut_clr", "0.25 mm", "extra clearance per side on Seeed's port openings (FDM holes print small)"),
+    ("rc_cut_b", "1.4 mm", "Seeed case: the port openings start this far below the PCB top (its parting line)"),
+    ("rc_usb_x0", "-56.18 mm", "Seeed case: USB-A stack opening 1, X from"),
+    ("rc_usb_w", "15.46 mm", "Seeed case: USB-A stack opening width"),
+    ("rc_usb_p", "17.6 mm", "Seeed case: USB-A opening pitch"),
+    ("rc_hdmi_x0", "-19.68 mm", "Seeed case: HDMI opening 1, X from"),
+    ("rc_hdmi_w", "6.11 mm", "Seeed case: HDMI opening width (the ports stand on edge)"),
+    ("rc_hdmi_p", "11.85 mm", "Seeed case: HDMI opening pitch (3 ports)"),
+    ("rc_tall_h", "17.11 mm", "Seeed case: USB-A and HDMI opening top above the PCB top (USB stack calipered 16.52)"),
+    ("rc_rj_x0", "12.37 mm", "Seeed case: dual RJ45 opening, X from"),
+    ("rc_rj_w", "31.94 mm", "Seeed case: dual RJ45 opening width"),
+    ("rc_rj_h", "13.97 mm", "Seeed case: RJ45 opening top above the PCB top"),
+    ("rc_dc_x0", "46.52 mm", "Seeed case: DC jack opening, X from"),
+    ("rc_dc_w", "9.96 mm", "Seeed case: DC jack opening width"),
+    ("rc_dc_h", "11.56 mm", "Seeed case: DC jack opening top above the PCB top"),
+    ("rc_rec_m", "2 mm", "inside pocket margin above and below the port openings"),
+    ("rc_recess", "=rp_t - rc_io_over + rc_wall_gap", "inside pocket depth round the ports: the board edge sits in it, so the connector faces (rc_io_over past the edge) end flush with the plain outside face"),
+    ("rc_io_x", "68 mm", "SMA / mic jack columns beside the board, X (+/-)"),
+    ("rc_io_z1", "28 mm", "upper row Z: an SMA each side (nuts clear the corner posts)"),
+    ("rc_io_z2", "14 mm", "lower row Z: GNSS SMA on +X, mic jack on -X (clear of the platform)"),
+    ("rc_boss_d", "6.5 mm", "board standoff boss diameter"),
+    ("rc_boss_pilot", "2.5 mm", "ST2.9 self-tap pilot: the screw fills the 3.25 mm board hole, so the board cannot shift"),
+    ("rc_boss_pilot_l", "=rc_so", "pilot depth from the boss top (the platform's 3 mm stays under it)"),
+    ("rc_lip_t", "8 mm", "platform rear lip depth along Y (screwed to the rear plate)"),
+    ("rc_lip_h", "6 mm", "lip height above the platform: 4 mm under the PCB, clear of the connector pins"),
+    ("rc_lip_w", "20 mm", "each lip block's width along X"),
+    ("rc_lip_x", "30 mm", "lip blocks and their screws, X (+/-)"),
+    ("rc_lip_z", "=ut_z0 + tray_t + rc_lip_h / 2", "lip screw Z"),
+    ("rc_lip_pilot", "1.8 mm", "ST2.2 self-tap pilot in the lip"),
+    ("rc_lip_pilot_l", "7 mm", "pilot depth into the lip"),
+    ("rc_lip_screw", "2.6 mm", "ST2.2 clearance in the rear plate"),
+    ("rc_rows_y1", "=rc_y - rc_pcb_w / 2 - 3 mm", "the platform's slot rows stop here, in front of the board"),
+    ("#", "RearPlateRK3588 Deutsch row: a DTM04-2P added at the +X end, under the board's DC barrel jack; all four re-centred", ""),
+    ("dtm2_w", "20 mm", "DTM 2-pos housing width (workbench BREP)"),
+    ("dtm2_h", "19.81 mm", "DTM 2-pos housing height"),
+    ("rc_row_w", "=dtm2_w + dtm6_w + dtm8_w + dtp4_w + 3 * h_gap", "RK plate: Deutsch row width"),
+    ("rc_dtm2_x", "=rc_dtp4_x + dtp4_w / 2 + h_gap + dtm2_w / 2", "RK plate: DTM04-2P centre X (+X end, under the board's DC barrel jack)"),
+    ("rc_dtm6_x", "=-rc_row_w / 2 + dtm6_w / 2", "RK plate: CAN DTM04-6P centre X (-X end)"),
+    ("rc_dtm8_x", "=rc_dtm6_x + dtm6_w / 2 + h_gap + dtm8_w / 2", "RK plate: speakers DTM04-08PA centre X"),
+    ("rc_dtp4_x", "=rc_dtm8_x + dtm8_w / 2 + h_gap + dtp4_w / 2", "RK plate: power DTP04-4P centre X"),
+    ("rc_shelf_w", "=rc_row_w + 3 mm", "RK plate: Deutsch shelf width"),
+    ("#", "RK plate: FM tuner (Nooelec NESDR SMArt v5) threaded through the +X upper SMA hole", ""),
+    ("fm_w", "16.9 mm", "Nooelec datasheet: tuner width (lies along X)"),
+    ("fm_h", "14.2 mm", "Nooelec datasheet: tuner height (along Z)"),
+    ("fm_l", "59.1 mm", "Nooelec datasheet: tuner length (ESTIMATE: taken as the body without the SMA and USB plug)"),
+    ("fm_usb_l", "12 mm", "ESTIMATE: USB-A plug beyond the body"),
+    ("fm_sma_l", "8 mm", "ESTIMATE: SMA thread standing out of the tuner's end cap"),
+    ("fm_clr", "0.3 mm", "locating pocket clearance per side"),
+    ("fm_pocket", "1.5 mm", "locating pocket in the plate's inside face: keeps the tuner square to the board and leaves more SMA thread outside"),
+    ("rc_pcb_l", "115 mm", "board length along X (measured 115.1)"),
+    ("rc_rec_clr", "0.5 mm", "inside port pocket clearance past each end of the board"),
+    ("rc_hdmi_bev", "2.3 mm", "Seeed case: 45 deg bevel on each HDMI opening's +X (narrow) side, kept inside Seeed's own opening at every wall depth"),
+    ("wire_bar", "4 mm", "upper tray wire pass-throughs: bar left along the tray edge so each is a closed slot, not an open notch; it rides in the channel strip"),
+    ("wire_frame", "2.5 mm", "solid frame round each wire pass-through, so the strips between slot rows join it instead of ending loose (its edges fall in the gaps between rows)"),
+    ("boss_ch", "1.5 mm", "45 deg chamfer foot round the base of every printed boss and standoff: layer lines make a plain cylinder weak where it leaves a flat face"),
 ]
 
 # Every printed part is black ABS. The trays are meant to be milled from
@@ -302,9 +375,9 @@ PARAMS = [
 BLACK_ABS = (0.06, 0.06, 0.065)
 COLOURS = {name: BLACK_ABS for name in
            ("Bezel", "Chassis", "TrayLower", "TrayUpper", "Rail", "RearPlate",
-            "RearPlateAviation", "BezelDSI", "ClampDSI")}
+            "RearPlateAviation", "BezelDSI", "ClampDSI", "RearPlateRK3588", "TrayUpperRK")}
 # built, but hidden: swap in for the alternative
-VARIANTS = ("RearPlateAviation", "BezelDSI", "ClampDSI")
+VARIANTS = ("RearPlateAviation", "BezelDSI", "ClampDSI", "RearPlateRK3588", "TrayUpperRK")
 VARIANT_GROUPS = ("Variant_Aviation", "Variant_DSI", "Variant_ReComputer")
 
 
@@ -369,6 +442,20 @@ def rect_c(sk, pre, cx, cy, w, h):
     _named(sk, Sketcher.Constraint("DistanceY", -1, 1, g0, 1, y0), pre + "_y", "(%s) - (%s) / 2" % (cy, h))
 
 
+def poly_c(sk, pre, pts):
+    """Closed polygon, every vertex fixed by a pair of sheet expressions."""
+    doc = sk.Document
+    vals = [(ev(doc, x), ev(doc, y)) for x, y in pts]
+    n, g0 = len(pts), sk.GeometryCount
+    for i in range(n):
+        a, b = vals[i], vals[(i + 1) % n]
+        sk.addGeometry(Part.LineSegment(V(a[0], a[1], 0), V(b[0], b[1], 0)))
+    sk.addConstraint([Sketcher.Constraint("Coincident", g0 + i, 2, g0 + (i + 1) % n, 1) for i in range(n)])
+    for i, ((x, y), (xv, yv)) in enumerate(zip(pts, vals)):
+        _named(sk, Sketcher.Constraint("DistanceX", -1, 1, g0 + i, 1, xv), "%s_x%d" % (pre, i), x)
+        _named(sk, Sketcher.Constraint("DistanceY", -1, 1, g0 + i, 1, yv), "%s_y%d" % (pre, i), y)
+
+
 def circle(sk, pre, x, y, d):
     doc = sk.Document
     xv, yv, dv = (ev(doc, e) for e in (x, y, d))
@@ -398,6 +485,20 @@ def pad(body, name, sk, length, reversed_=False, side=None):
 
 def pocket(body, name, sk, length=None, reversed_=False, side=None, through=False):
     return _extrude(body, "Pocket", name, sk, length, reversed_, side, through)
+
+
+def boss_foot(body, name, plane, offset, pts, d, reversed_=False):
+    """45 deg chamfer foot round the base of round bosses of diameter d at pts,
+    on the same sketch plane (and direction) as the boss pad. Call it straight
+    after the boss pad, before its pilot pocket, so the pilot runs through the
+    foot. Layer lines make a plain printed cylinder weak where it leaves a flat
+    face; the foot spreads that joint."""
+    sk = sketch(body, "sk_" + name, plane, offset)
+    for i, (x, y) in enumerate(pts):
+        circle(sk, "%s%d" % (name, i), x, y, "(%s) + 2 * Design.boss_ch" % d)
+    f = pad(body, name, sk, "Design.boss_ch", reversed_=reversed_)
+    f.TaperAngle = -45    # negative narrows: d + 2 * boss_ch at the base, d at the top
+    return f
 
 
 def pattern(body, name, feats, axis_role, occ, length, reversed_=False):
@@ -492,6 +593,16 @@ def build_bezel(doc):
                "Design.disp_dz + Design.ear_dz %s Design.ear_pz / 2" % ("+" if sz > 0 else "-"),
                "Design.ear_boss_d")
     pad(b, "EarBoss", sk, "Design.disp_t", reversed_=True)
+    boss_foot(b, "EarBossFoot", "XZ_Plane", "-Design.face_t",
+              [("Design.disp_dx %s Design.ear_px / 2" % ("+" if sx > 0 else "-"),
+                "Design.disp_dz + Design.ear_dz %s Design.ear_pz / 2" % ("+" if sz > 0 else "-"))
+               for sx, sz in [(1, 1), (-1, 1), (1, -1), (-1, -1)]],
+              "Design.ear_boss_d", reversed_=True)
+    # the ear bosses stand beside the panel: keep their feet out of its pocket
+    sk = sketch(b, "sk_PanelClear", "XZ_Plane", "-Design.face_t")
+    rect_c(sk, "pcl", "Design.disp_dx", "Design.disp_dz",
+           "Design.disp_w + 2 * Design.disp_clr", "Design.disp_h + 2 * Design.disp_clr")
+    pocket(b, "PanelClear", sk, "Design.boss_ch")
     sk = sketch(b, "sk_EarPilot", "XZ_Plane", "-(Design.face_t + Design.disp_t)")
     for i, (sx, sz) in enumerate([(1, 1), (-1, 1), (1, -1), (-1, -1)]):
         circle(sk, "ep%d" % i, "Design.disp_dx %s Design.ear_px / 2" % ("+" if sx > 0 else "-"),
@@ -506,6 +617,7 @@ def build_bezel(doc):
     for i, (x, z) in enumerate(pts):
         circle(sk, "sb%d" % i, x, z, "Design.bs_boss_d")
     pad(b, "ScrewBoss", sk, "Design.bez_d - Design.face_t", reversed_=True)
+    boss_foot(b, "ScrewBossFoot", "XZ_Plane", "-Design.face_t", pts, "Design.bs_boss_d", reversed_=True)
     sk = sketch(b, "sk_Pilot", "XZ_Plane", "-Design.bez_d")
     for i, (x, z) in enumerate(pts):
         circle(sk, "si%d" % i, x, z, "Design.bs_pilot")
@@ -592,6 +704,12 @@ def build_bezel_dsi(doc):
     for i, (x, z) in enumerate(_dsi_ears()):
         circle(sk, "cb%d" % i, x, z, "Design.dsi_ear_d")
     pad(b, "ClampBoss", sk, "Design.dsi_t", reversed_=True)
+    boss_foot(b, "ClampBossFoot", "XZ_Plane", "-" + DSI_Y_GLASS, _dsi_ears(), "Design.dsi_ear_d", reversed_=True)
+    # the clamp bosses stand beside the panel: keep their feet out of its pocket
+    sk = sketch(b, "sk_PanelClearDSI", "XZ_Plane", "-" + DSI_Y_GLASS)
+    rect_c(sk, "pcl", "Design.dsi_x", "Design.dsi_z",
+           "Design.dsi_w + 2 * Design.dsi_clr", "Design.dsi_h + 2 * Design.dsi_clr")
+    pocket(b, "PanelClearDSI", sk, "Design.boss_ch")
     sk = sketch(b, "sk_ClampPilot", "XZ_Plane", "-" + DSI_Y_PCB)
     for i, (x, z) in enumerate(_dsi_ears()):
         circle(sk, "cp%d" % i, x, z, "Design.dsi_pilot")
@@ -601,6 +719,7 @@ def build_bezel_dsi(doc):
     for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
         circle(sk, "sb%d" % i, x, z, "Design.bs_boss_d")
     pad(b, "ScrewBoss", sk, "Design.dsi_bez_d - Design.face_t", reversed_=True)
+    boss_foot(b, "ScrewBossFoot", "XZ_Plane", "-" + DSI_Y_GLASS, DSI_CHASSIS_SCREWS, "Design.bs_boss_d", reversed_=True)
     sk = sketch(b, "sk_Pilot", "XZ_Plane", "-Design.bez_d")
     for i, (x, z) in enumerate(DSI_CHASSIS_SCREWS):
         circle(sk, "si%d" % i, x, z, "Design.bs_pilot")
@@ -805,6 +924,8 @@ def tray_dims(name):
     """(underside Z, rear edge Y) expressions for a tray."""
     if name == "TrayLower":
         return "Design.lt_z0", "Design.shelf_y0 - 0.5 mm"
+    if name == "TrayUpperRK":    # reaches the rear plate: its lip screws to it
+        return "Design.ut_z0", "Design.y_back - Design.rp_t"
     return "Design.ut_z0", "Design.y_back - Design.rp_t - 0.5 mm"
 
 
@@ -822,17 +943,78 @@ def build_tray(doc, name):
         rect_c(sk, "sl" + side, "%s(Design.slot_in + (%s) / 2)" % (sign, slot_len),
                "Design.tray_y0 + Design.row_m", slot_len, "Design.slot_w")
     s = pocket(t, "%s_Slot" % name, sk, "Design.tray_t")
-    rows = "floor((%s - Design.tray_y0 - 2 * Design.row_m) / Design.row_p) + 1" % y1
+    # TrayUpperRK keeps slot rows only in front of the reComputer
+    y_rows = "Design.rc_rows_y1" if name == "TrayUpperRK" else y1
+    rows = "floor((%s - Design.tray_y0 - 2 * Design.row_m) / Design.row_p) + 1" % y_rows
     pattern(t, "%s_Rows" % name, [s], "Y_Axis", rows, "(%s - 1) * Design.row_p" % rows)
-    if name == "TrayUpper":
-        # wire pass-throughs to the lower deck: a notch in each long edge,
-        # front and rear, so wires drop down beside the walls
-        sk = sketch(t, "sk_WireNotch", "XY_Plane", "%s + Design.tray_t" % z0)
+    if name.startswith("TrayUpper"):
+        # wire pass-throughs to the lower deck: a closed slot near each long
+        # edge, front and rear, so wires drop down beside the walls. A bar
+        # (wire_bar) stays along the tray edge so the tray has no loose fingers
+        # and its edge rides in the channel strip along its full length.
+        wn = "WireNotch" if name == "TrayUpper" else name + "_WireNotch"
+        sk = sketch(t, "sk_" + wn, "XY_Plane", "%s + Design.tray_t" % z0)
         for i, (sx, y) in enumerate([(1, "Design.wire_y1"), (-1, "Design.wire_y1"),
                                      (1, "Design.wire_y2"), (-1, "Design.wire_y2")]):
-            rect_c(sk, "wn%d" % i, "%s((%s) / 2 - Design.wire_nd / 2 + 0.5 mm)" % ("" if sx > 0 else "-", w),
-                   y, "Design.wire_nd + 1 mm", "Design.wire_nl")
-        pocket(t, "WireNotch", sk, "Design.tray_t")
+            rect_c(sk, "wn%d" % i, "%s((%s) / 2 - (Design.wire_nd + Design.wire_bar) / 2)" % ("" if sx > 0 else "-", w),
+                   y, "Design.wire_nd - Design.wire_bar", "Design.wire_nl")
+        pocket(t, wn, sk, "Design.tray_t")
+        build_wire_frame(t, name, z0, w)
+    return report(t)
+
+
+def build_wire_frame(t, name, z0, w):
+    """Solid frame (wire_frame wide) round each wire pass-through, padded back
+    after the slot rows and the pass-through pocket. The slot rows run into the
+    pass-throughs, so without it the strips between them end loose in the
+    opening; with it they join the frame, and those rows' slots stop short."""
+    wf = "WireFrame" if name == "TrayUpper" else name + "_WireFrame"
+    sk = sketch(t, "sk_" + wf, "XY_Plane", z0)
+    for i, (sx, y) in enumerate([(1, "Design.wire_y1"), (-1, "Design.wire_y1"),
+                                 (1, "Design.wire_y2"), (-1, "Design.wire_y2")]):
+        sg = "" if sx > 0 else "-"
+        # outer edge: from wire_frame inside the opening to 1 mm short of the tray edge
+        rect_c(sk, "wfo%d" % i, "%s((%s) / 2 - (Design.wire_nd + Design.wire_frame + 1 mm) / 2)" % (sg, w),
+               y, "Design.wire_nd + Design.wire_frame - 1 mm", "Design.wire_nl + 2 * Design.wire_frame")
+        # inner edge: the pass-through itself
+        rect_c(sk, "wfi%d" % i, "%s((%s) / 2 - (Design.wire_nd + Design.wire_bar) / 2)" % (sg, w),
+               y, "Design.wire_nd - Design.wire_bar", "Design.wire_nl")
+    pad(t, wf, sk, "Design.tray_t")
+
+
+def _rk_holes():
+    """The reComputer's four mounting holes in world X, Y (board turned 180 deg
+    about Z, I/O edge to the rear)."""
+    rows = ("Design.rc_y - Design.rc_hy_io", "Design.rc_y - Design.rc_hy_io - Design.rc_hpy")
+    return [(sx + "Design.rc_hpx / 2", y) for sx in ("", "-") for y in rows]
+
+
+def build_platform_rk(doc):
+    """TrayUpperRK: the upper tray for the reComputer RK3588/RK3576, after
+    build_tray(doc, "TrayUpperRK"). Four printed standoff bosses at the board's
+    holes put its I/O edge flush against RearPlateRK3588; a lip on the rear
+    edge screws to the plate, which locates the board on the port openings and
+    stops a plug pushing it forward."""
+    t = doc.getObject("TrayUpperRK")
+    z_top = "Design.ut_z0 + Design.tray_t"
+    sk = sketch(t, "sk_RKBoss", "XY_Plane", z_top)
+    for i, (x, y) in enumerate(_rk_holes()):
+        circle(sk, "rkb%d" % i, x, y, "Design.rc_boss_d")
+    pad(t, "RKBoss", sk, "Design.rc_so")
+    boss_foot(t, "RKBossFoot", "XY_Plane", z_top, _rk_holes(), "Design.rc_boss_d")
+    sk = sketch(t, "sk_RKBossPilot", "XY_Plane", "Design.rc_z")
+    for i, (x, y) in enumerate(_rk_holes()):
+        circle(sk, "rkp%d" % i, x, y, "Design.rc_boss_pilot")
+    pocket(t, "RKBossPilot", sk, "Design.rc_boss_pilot_l")
+    sk = sketch(t, "sk_RKLip", "XY_Plane", z_top)
+    for i, sx in enumerate(("", "-")):
+        rect_c(sk, "rkl%d" % i, sx + "Design.rc_lip_x", "Design.y_back - Design.rp_t - Design.rc_lip_t / 2",
+               "Design.rc_lip_w", "Design.rc_lip_t")
+    pad(t, "RKLip", sk, "Design.rc_lip_h")
+    sk = sketch(t, "sk_RKLipPilot", "XZ_Plane", "-(Design.y_back - Design.rp_t)")
+    for i, sx in enumerate(("", "-")):
+        circle(sk, "rklp%d" % i, sx + "Design.rc_lip_x", "Design.rc_lip_z", "Design.rc_lip_pilot")
+    pocket(t, "RKLipPilot", sk, "Design.rc_lip_pilot_l", reversed_=True)
     return report(t)
 
 
@@ -862,9 +1044,37 @@ def build_rail(doc):
     return report(r)
 
 
-def build_rear_plate(doc, name="RearPlate", aviation=False):
+# Deutsch housings: workbench variant and feature label per connector
+DEUTSCH_VAR = {"dtp4": ("DTP4P", "Power_DTP04_4P"), "dtm8": ("DTM8P", "Speakers_DTM04_08PA"),
+               "dtm6": ("DTM6P", "CAN_DTM04_6P"), "dtm2": ("DTM2P", "Aux_DTM04_2P")}
+
+
+def _deutsch_row(rk3588=False):
+    """(key, centre X expression) of each housing on the shelf. RearPlateRK3588
+    adds a DTM04-2P at the +X end, under the board's DC barrel jack, and
+    re-centres the row."""
+    if rk3588:
+        return [(k, "Design.rc_%s_x" % k) for k in ("dtm6", "dtm8", "dtp4", "dtm2")]
+    return [(k, "Design.%s_x" % k) for k in ("dtp4", "dtm8", "dtm6")]
+
+
+def _rk_ports():
+    """(prefix, X from, width, height above the PCB top) of each RK3588 port
+    opening, from Seeed's case."""
+    out = [("usb%d" % k, "Design.rc_usb_x0 + %d * Design.rc_usb_p" % k, "Design.rc_usb_w", "Design.rc_tall_h")
+           for k in range(2)]
+    out += [("hdmi%d" % k, "Design.rc_hdmi_x0 + %d * Design.rc_hdmi_p" % k, "Design.rc_hdmi_w", "Design.rc_tall_h")
+            for k in range(3)]
+    return out + [("rj", "Design.rc_rj_x0", "Design.rc_rj_w", "Design.rc_rj_h"),
+                  ("dc", "Design.rc_dc_x0", "Design.rc_dc_w", "Design.rc_dc_h")]
+
+
+def build_rear_plate(doc, name="RearPlate", aviation=False, rk3588=False):
     """Rear plate. aviation=True builds the variant: no Deutsch shelf, three
-    round panel holes for aviation connectors on the av_* row instead."""
+    round panel holes for aviation connectors on the av_* row instead.
+    rk3588=True builds RearPlateRK3588: the reComputer RK3588's own ports open
+    through the plate (it sits flush against it on TrayUpperRK) in place of the
+    USB-A mounts, with the SMAs and mic jack moved beside the board."""
     p = new_body(doc, name)
     rp_w = "Design.in_w - 2 * Design.rp_clr"
     rp_h = "Design.in_h - 2 * Design.rp_clr"
@@ -879,12 +1089,13 @@ def build_rear_plate(doc, name="RearPlate", aviation=False):
     else:
         # shelf for the Deutsch housings, running out to the plate's rear face
         sk = sketch(p, "sk_Shelf", "XY_Plane", "-Design.in_h / 2 + Design.rp_clr")
-        rect_c(sk, "sh", "0 mm", "Design.y_back - Design.shelf_l / 2", "Design.shelf_w", "Design.shelf_l")
+        rect_c(sk, "sh", "0 mm", "Design.y_back - Design.shelf_l / 2",
+               "Design.rc_shelf_w" if rk3588 else "Design.shelf_w", "Design.shelf_l")
         pad(p, "Shelf", sk, "Design.shelf_top + Design.in_h / 2 - Design.rp_clr")
         # openings the housings pass through (their walls refill them)
         sk = sketch(p, "sk_HousingCut", "XZ_Plane", "-Design.y_back")
-        for key in ("dtp4", "dtm8", "dtm6"):
-            rect_c(sk, "hc_" + key, "Design.%s_x" % key,
+        for key, x in _deutsch_row(rk3588):
+            rect_c(sk, "hc_" + key, x,
                    "Design.shelf_top + Design.%s_h / 2" % key, "Design.%s_w" % key, "Design.%s_h" % key)
         pocket(p, "HousingCut", sk, "Design.rp_t", reversed_=True)
     # corner screws
@@ -895,16 +1106,56 @@ def build_rear_plate(doc, name="RearPlate", aviation=False):
                "%sDesign.in_h / 2 %s Design.post / 2" % ("" if sz > 0 else "-", "-" if sz > 0 else "+"),
                "Design.rp_screw")
     pocket(p, "PlateScrews", sk, "Design.rp_t", reversed_=True)
-    # panel-mount I/O: two dual USB-A mounts (dials, general USB), mic jack, SMA row
-    sk = sketch(p, "sk_IO", "XZ_Plane", "-Design.y_back")
-    circle(sk, "usb1", "Design.usba1_x", "Design.io_z", "Design.usba_d")
-    circle(sk, "usb2", "Design.usba2_x", "Design.io_z", "Design.usba_d")
-    circle(sk, "jack", "Design.jack_x", "Design.io_z", "Design.jack_d")
-    pocket(p, "IO", sk, "Design.rp_t", reversed_=True)
-    sk = sketch(p, "sk_SMA", "XZ_Plane", "-Design.y_back")
-    circle(sk, "sma", "Design.sma_x0", "Design.io_z", "Design.sma_d")
-    s = pocket(p, "SMA", sk, "Design.rp_t", reversed_=True)
-    pattern(p, "SMARow", [s], "X_Axis", "Design.sma_n", "(Design.sma_n - 1) * Design.sma_p")
+    if rk3588:
+        # Each opening is Seeed's plus rc_cut_clr a side, from rc_cut_b below
+        # the PCB top. The outside face stays flat: a shallow pocket in the
+        # INSIDE face, the board's length wide, takes the board edge, so the
+        # connector faces end flush with the outside.
+        clr, top = "Design.rc_cut_clr", "Design.rc_top"
+        z0 = "%s - Design.rc_cut_b" % top
+        z_lo = "%s - Design.rc_rec_m" % z0
+        z_hi = "%s + Design.rc_tall_h + %s + Design.rc_rec_m" % (top, clr)
+        sk = sketch(p, "sk_RKRecess", "XZ_Plane", "-(Design.y_back - Design.rp_t)")
+        rect_c(sk, "rkr", "0 mm", "((%s) + (%s)) / 2" % (z_lo, z_hi),
+               "Design.rc_pcb_l + 2 * Design.rc_rec_clr", "(%s) - (%s)" % (z_hi, z_lo))
+        pocket(p, "RKRecess", sk, "Design.rc_recess")
+        sk = sketch(p, "sk_RKPorts", "XZ_Plane", "-Design.y_back")
+        for pre, x0, w, h in _rk_ports():
+            if pre.startswith("hdmi"):
+                # standing HDMI: bevelled at both ends of its narrow (+X) side
+                xl, xr = "%s - %s" % (x0, clr), "%s + %s + %s" % (x0, w, clr)
+                zb, zt, b = z0, "%s + %s + %s" % (top, h, clr), "Design.rc_hdmi_bev"
+                poly_c(sk, pre, [(xl, zb), ("%s - %s" % (xr, b), zb), (xr, "%s + %s" % (zb, b)),
+                                 (xr, "%s - %s" % (zt, b)), ("%s - %s" % (xr, b), zt), (xl, zt)])
+                continue
+            rect_c(sk, pre, "%s + (%s) / 2" % (x0, w), "%s + ((%s) + %s - Design.rc_cut_b) / 2" % (top, h, clr),
+                   "%s + 2 * %s" % (w, clr), "%s + %s + Design.rc_cut_b" % (h, clr))
+        pocket(p, "RKPorts", sk, "Design.rp_t", reversed_=True)
+        # SMAs and the mic jack beside the board; the platform lip's two screws
+        sk = sketch(p, "sk_RKSideIO", "XZ_Plane", "-Design.y_back")
+        circle(sk, "sma0", "Design.rc_io_x", "Design.rc_io_z2", "Design.sma_d")      # GNSS
+        circle(sk, "sma1", "Design.rc_io_x", "Design.rc_io_z1", "Design.sma_d")      # FM tuner's own SMA
+        circle(sk, "sma2", "-Design.rc_io_x", "Design.rc_io_z1", "Design.sma_d")     # Wi-Fi
+        circle(sk, "jack", "-Design.rc_io_x", "Design.rc_io_z2", "Design.jack_d")
+        for i, sx in enumerate(("", "-")):
+            circle(sk, "lip%d" % i, sx + "Design.rc_lip_x", "Design.rc_lip_z", "Design.rc_lip_screw")
+        pocket(p, "RKSideIO", sk, "Design.rp_t", reversed_=True)
+        # the FM tuner's end cap sits in a pocket in the inside face
+        sk = sketch(p, "sk_RKFMPocket", "XZ_Plane", "-(Design.y_back - Design.rp_t)")
+        rect_c(sk, "fmp", "Design.rc_io_x", "Design.rc_io_z1", "Design.fm_w + 2 * Design.fm_clr",
+               "Design.fm_h + 2 * Design.fm_clr")
+        pocket(p, "RKFMPocket", sk, "Design.fm_pocket")
+    else:
+        # panel-mount I/O: two dual USB-A mounts (dials, general USB), mic jack, SMA row
+        sk = sketch(p, "sk_IO", "XZ_Plane", "-Design.y_back")
+        circle(sk, "usb1", "Design.usba1_x", "Design.io_z", "Design.usba_d")
+        circle(sk, "usb2", "Design.usba2_x", "Design.io_z", "Design.usba_d")
+        circle(sk, "jack", "Design.jack_x", "Design.io_z", "Design.jack_d")
+        pocket(p, "IO", sk, "Design.rp_t", reversed_=True)
+        sk = sketch(p, "sk_SMA", "XZ_Plane", "-Design.y_back")
+        circle(sk, "sma", "Design.sma_x0", "Design.io_z", "Design.sma_d")
+        s = pocket(p, "SMA", sk, "Design.rp_t", reversed_=True)
+        pattern(p, "SMARow", [s], "X_Axis", "Design.sma_n", "(Design.sma_n - 1) * Design.sma_p")
     # vents between the housings and the upper tray
     sk = sketch(p, "sk_RearVent", "XZ_Plane", "-Design.y_back")
     rect_c(sk, "rv", "-(Design.rv_n - 1) * Design.rv_p / 2", "Design.rv_z", "Design.rv_w", "Design.rv_h")
@@ -913,7 +1164,7 @@ def build_rear_plate(doc, name="RearPlate", aviation=False):
     return report(p)
 
 
-def build_rear_housings(doc, plugin_dir):
+def build_rear_housings(doc, plugin_dir, name="RearPlate", suffix="", rk3588=False):
     """Deutsch termination housings on the shelf, fronts flush with the plate's rear face.
 
     Uses the TrailCurrent FreeCAD Tools workbench's own feature class, so each
@@ -924,14 +1175,14 @@ def build_rear_housings(doc, plugin_dir):
     if plugin_dir not in sys.path:
         sys.path.append(plugin_dir)
     import deutsch_housing_command as dhc
-    p = doc.getObject("RearPlate")
+    p = doc.getObject(name)
     out = []
     legacy = doc.getObject("Power_DT04_6P")   # earlier power housing
-    if legacy is not None:
+    if legacy is not None and name == "RearPlate":
         doc.removeObject(legacy.Name)
-    for key, var, label in (("dtp4", "DTP4P", "Power_DTP04_4P"),
-                            ("dtm8", "DTM8P", "Speakers_DTM04_08PA"),
-                            ("dtm6", "DTM6P", "CAN_DTM04_6P")):
+    for key, xe in _deutsch_row(rk3588):
+        var, label = DEUTSCH_VAR[key]
+        label += suffix
         old = doc.getObject(label)
         if old is not None:
             doc.removeObject(old.Name)
@@ -940,13 +1191,13 @@ def build_rear_housings(doc, plugin_dir):
         if App.GuiUp:
             dhc._DeutschHousingViewProvider(h.ViewObject)
         dhc._add_properties(h, var)
-        x = ev(doc, "Design.%s_x" % key)
+        x = ev(doc, xe)
         frame = (V(x, ev(doc, "Design.y_back"), ev(doc, "Design.shelf_top")),
                  V(-1, 0, 0), V(0, -1, 0), V(0, 0, 1))
         dhc._store(h, var, frame, True, 0.0, 0.0, 0.0, "shelf top", "rear edge")
         h.Housing_OriginalBody = p.Name
         p.addObject(h)
-        h.setExpression("Housing_FrameAnchor.x", "Design.%s_x" % key)
+        h.setExpression("Housing_FrameAnchor.x", xe)
         h.setExpression("Housing_FrameAnchor.y", "Design.y_back")
         h.setExpression("Housing_FrameAnchor.z", "Design.shelf_top")
         p.Tip = h
@@ -1043,7 +1294,15 @@ DEUTSCH = {
              -16.5, (0.0, -19.815, 11.19), "Speakers"),
     "dtm6": ("DTM 6/c-dtm04-6p-99-3d.stp", "DTM 6/c-dtm06-6s-99-3d.stp", "DTM6P",
              -16.5, (0.0, -19.815, 11.70), "CAN"),
+    # DTM2P.FCStd places the receptacle turned 180 deg about its mating axis
+    # and its housing frame differs from the DTM6/8 ones (see DEUTSCH_MATE).
+    "dtm2": ("DTM 2/c-dtm04-2p-99-3d.stp", "DTM 2/c-dtm06-2s-99-3d.stp", "DTM2P",
+             -17.7, (0.0, -20.212, 8.793), "Aux"),
 }
+# (receptacle spin about its STEP Z in deg, axis the plug is flipped about to
+# face it). The DTM2 plug's sockets sit at +0.9 Y and the receptacle's pins at
+# -0.9 Y, so it flips about X; seated at -17.7, where only the pins overlap.
+DEUTSCH_MATE = {"dtm2": (180.0, "X")}
 
 
 # Wire cavities on each plug's rear face (plug STEP frame), the rear face Z,
@@ -1056,6 +1315,7 @@ HARNESS = {
               "purple_w", "dkpurple_w")),                                      # four speakers, + and -
     "dtm6": ([(x, y) for x in (-3.6, 3.6) for y in (-4.2, 0.0, 4.2)], -30.1, 1.6,
              ("yellow_w", "green_w", "black_w", "yellow_w", "green_w", "black_w")),  # CAN H, L, GND x 2
+    "dtm2": ([(-2.1, 0.9), (2.1, 0.9)], -27.6, 1.6, ("white_w", "black_w")),
 }
 
 
@@ -1345,42 +1605,56 @@ def add_rear_io(doc):
         for j, dz in enumerate((4.0, -4.0)):
             _feature(doc, g, "USBA_Cable%d%s" % (i + 1, "ab"[j]),
                      _cable((x, yb - body_l, z + dz), 5.0, [(0, -16, 0), (0, 0, -18 - dz)], 8.0), "cable")
-    # SMA bulkheads: threaded body and nut outside, hex body inside, RG178 pigtail
     x0, p, n = ev(doc, "Design.sma_x0"), ev(doc, "Design.sma_p"), int(ev(doc, "Design.sma_n"))
     for i in range(n):
-        x = x0 + i * p
-        s = _cyl(6.35, 9.5, (x, yb, z), out)
-        s = s.fuse(_hex(8.0, 2.0, (x, yb, z), out))
-        s = s.fuse(_hex(8.0, 4.0, (x, yi - 4.0, z), out))
-        s = s.fuse(_cyl(4.0, 6.0, (x, yi - 10.0, z), out))
-        s = s.cut(_cyl(4.6, 4.0, (x, yb + 5.6, z), out))
-        _feature(doc, g, "SMA_Bulkhead%d" % (i + 1), s.removeSplitter(), "brass")
-        _feature(doc, g, "SMA_Pin%d" % (i + 1),
-                 _cyl(4.4, 3.5, (x, yb + 5.6, z), out).fuse(_cyl(1.0, 4.0, (x, yb + 8.0, z), out)),
-                 "ptfe")
-        _feature(doc, g, "SMA_Pigtail%d" % (i + 1),
-                 _cable((x, yi - 10.0, z), 2.6, [(0, -18, 0), (0, 0, -14)], bend_r=8.0), "cable")
-        if i == 0:
-            continue   # SMA 1 is GNSS: the active antenna is remote, on a cable
-        a = _cyl(9.0, 12.0, (x, yb + 9.5, z), out)
-        a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z)))
-        a = a.fuse(_cyl(10.0, 90.0, (x, yb + 24.0, z), (0, 0, 1)))
-        a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z + 90.0)))
-        _feature(doc, ga, "Antenna_SMA%d" % (i + 1), a.removeSplitter(), "black")
-    # 3.5 mm mic jack: a TRS panel-mount extension (M6 x 6.9 mm thread, 8 mm
-    # knurled nut, moulded body 12.4 mm across and 34.5 mm long behind the
-    # plate). Its plug goes into the mic socket of the sound card or headset
-    # splitter.
-    x = ev(doc, "Design.jack_x")
+        # SMA 1 is GNSS: the active antenna is remote, on a cable
+        _sma(doc, g, ga if i else None, "", i + 1, x0 + i * p, z)
+    _mic_jack(doc, g, "", ev(doc, "Design.jack_x"), z)
+    return "rear io %d, antennas %d" % (len(g.Group), len(ga.Group))
+
+
+def _sma(doc, g, ga, pre, n, x, z, runs=((0, -18, 0), (0, 0, -14)), bend_r=8.0):
+    """SMA bulkhead (threaded body and nut outside, hex body inside, RG178
+    pigtail), with a stub antenna in *ga* unless that is None."""
+    out = (0, 1, 0)
+    yb = ev(doc, "Design.y_back")
+    yi = yb - ev(doc, "Design.rp_t")
+    s = _cyl(6.35, 9.5, (x, yb, z), out)
+    s = s.fuse(_hex(8.0, 2.0, (x, yb, z), out))
+    s = s.fuse(_hex(8.0, 4.0, (x, yi - 4.0, z), out))
+    s = s.fuse(_cyl(4.0, 6.0, (x, yi - 10.0, z), out))
+    s = s.cut(_cyl(4.6, 4.0, (x, yb + 5.6, z), out))
+    _feature(doc, g, "%sSMA_Bulkhead%d" % (pre, n), s.removeSplitter(), "brass")
+    _feature(doc, g, "%sSMA_Pin%d" % (pre, n),
+             _cyl(4.4, 3.5, (x, yb + 5.6, z), out).fuse(_cyl(1.0, 4.0, (x, yb + 8.0, z), out)),
+             "ptfe")
+    _feature(doc, g, "%sSMA_Pigtail%d" % (pre, n),
+             _cable((x, yi - 10.0, z), 2.6, list(runs), bend_r=bend_r), "cable")
+    if ga is None:
+        return
+    a = _cyl(9.0, 12.0, (x, yb + 9.5, z), out)
+    a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z)))
+    a = a.fuse(_cyl(10.0, 90.0, (x, yb + 24.0, z), (0, 0, 1)))
+    a = a.fuse(Part.makeSphere(5.0, V(x, yb + 24.0, z + 90.0)))
+    _feature(doc, ga, "%sAntenna_SMA%d" % (pre, n), a.removeSplitter(), "black")
+
+
+def _mic_jack(doc, g, pre, x, z, runs=((0, -14, 0), (0, 0, -16)), bend_r=8.0):
+    """3.5 mm mic jack: a TRS panel-mount extension (M6 x 6.9 mm thread, 8 mm
+    knurled nut, moulded body 12.4 mm across and 34.5 mm long behind the
+    plate). Its plug goes into the mic socket of the sound card or headset
+    splitter."""
+    out = (0, 1, 0)
+    yb = ev(doc, "Design.y_back")
+    yi = yb - ev(doc, "Design.rp_t")
     thread, body_d, body_l = 6.9, 12.4, 34.5
     s = _cyl(6.0, thread - ev(doc, "Design.rp_t"), (x, yb, z), out)
     s = s.fuse(_cyl(8.0, 2.0, (x, yb, z), out))
     s = s.cut(_cyl(3.6, 5.0, (x, yb - 1.0, z), out))
     s = s.fuse(_cyl(body_d, body_l, (x, yi - body_l, z), out))
-    _feature(doc, g, "MicJack", s.removeSplitter(), "black")
-    _feature(doc, g, "MicJack_Cable", _cable((x, yi - body_l, z), 3.5, [(0, -14, 0), (0, 0, -16)], 8.0),
+    _feature(doc, g, pre + "MicJack", s.removeSplitter(), "black")
+    _feature(doc, g, pre + "MicJack_Cable", _cable((x, yi - body_l, z), 3.5, list(runs), bend_r),
              "cable")
-    return "rear io %d, antennas %d" % (len(g.Group), len(ga.Group))
 
 
 def _wedgelock_split(shape, plug):
@@ -1432,7 +1706,7 @@ def _wedgelock_split(shape, plug):
     return Part.Compound(rest), Part.Compound(wl)
 
 
-def add_deutsch(doc, deutsch_dir, plugin_dir, keys=("dtp4", "dtm8", "dtm6")):
+def add_deutsch(doc, deutsch_dir, plugin_dir, keys=("dtp4", "dtm8", "dtm6"), xs=None, pre="", group=None):
     """TE receptacles in the printed housings, mating plugs seated, cable tails.
 
     *deutsch_dir* is TrailCurrentCommonCADFiles/Deutsch-CAD; *plugin_dir* is the
@@ -1441,33 +1715,40 @@ def add_deutsch(doc, deutsch_dir, plugin_dir, keys=("dtp4", "dtm8", "dtm6")):
     DTxxP.FCStd; the plug is mated at the depth found by interference scan.
     Housings are grey and wedgelocks orange (separate features). One wire leaves
     each cavity and the wires gather into a heat-shrink boot and sleeve.
+    *xs* maps a key to its centre-X sheet expression (default Design.<key>_x),
+    *pre* prefixes every object name, and *group* takes everything (default
+    Hw_Deutsch and Hw_Harness).
     """
     import os
     import sys
     if plugin_dir not in sys.path:
         sys.path.append(plugin_dir)
     import deutsch_housing_geometry as dhg
-    g = _group(doc, "Hw_Deutsch")
-    gp = _group(doc, "Hw_Harness")
+    g = group or _group(doc, "Hw_Deutsch")
+    gp = group or _group(doc, "Hw_Harness")
     yb = ev(doc, "Design.y_back")
     zs = ev(doc, "Design.shelf_top")
     out = []
     for key in keys:
         rec, plug, var, depth, off, role = DEUTSCH[key]
+        role = pre + role
+        spin, flip = DEUTSCH_MATE.get(key, (0.0, "Y"))
         stale = ["%s_Receptacle" % role, "%s_Receptacle_Wedgelock" % role, "%s_Plug" % role,
                  "%s_Plug_Wedgelock" % role, "%s_Cable" % role, "%s_Boot" % role]
         stale += [o.Name for o in doc.Objects if o.Name.startswith("%s_Wire" % role)]
         for n in stale:
             if doc.getObject(n) is not None:
                 doc.removeObject(n)
-        x = ev(doc, "Design.%s_x" % key)
+        x = ev(doc, (xs or {}).get(key, "Design.%s_x" % key))
         anchor = dhg.edge_anchor(V(x, yb, zs), V(0, -1, 0), var)
         H = dhg.housing_matrix(anchor, V(-1, 0, 0), V(0, -1, 0), V(0, 0, 1))
         T = App.Matrix()
         T.move(V(*off))
         R = App.Matrix()
         R.rotateX(math.pi / 2)
-        W = H.multiply(T.multiply(R))           # receptacle STEP frame -> world
+        Z = App.Matrix()
+        Z.rotateZ(math.radians(spin))
+        W = H.multiply(T.multiply(R.multiply(Z)))   # receptacle STEP frame -> world
         r, rw = _wedgelock_split(Part.read(os.path.join(deutsch_dir, rec)), False)
         r.transformShape(W)
         _feature(doc, g, "%s_Receptacle" % role, r, "deutsch")
@@ -1477,7 +1758,7 @@ def add_deutsch(doc, deutsch_dir, plugin_dir, keys=("dtp4", "dtm8", "dtm6")):
         M = App.Matrix()
         M.move(V(0, 0, depth))
         F = App.Matrix()
-        F.rotateY(math.pi)
+        (F.rotateX if flip == "X" else F.rotateY)(math.pi)
         P = W.multiply(M.multiply(F))           # plug STEP frame -> world, mated
         s, sw = _wedgelock_split(Part.read(os.path.join(deutsch_dir, plug)), True)
         s.transformShape(P)
@@ -1592,13 +1873,20 @@ def add_sbc(doc, step):
 
 def add_recomputer(doc, step):
     """Seeed reComputer RK3588/RK3576 bare board (envelope STEP from
-    TrailCurrentCommonCADFiles/SeeedReComputerRK) on its own two rails, in the
-    hidden group Variant_ReComputer. Turned 180 deg about Z: the I/O edge faces
-    the rear plate, where plugs and cables have room; the 40-pin header faces
-    the front. The rails sit under the hole columns at X = +/- rc_hpx / 2."""
+    TrailCurrentCommonCADFiles/SeeedReComputerRK) in the hidden group
+    Variant_ReComputer, with its platform TrayUpperRK, RearPlateRK3588 and
+    their hardware. Turned 180 deg about Z: the I/O edge sits flush against
+    the rear plate, its ports through the plate's openings; the 40-pin header
+    faces the front. Build the two bodies first."""
     g = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
+    keep = ("RearPlateRK3588", "TrayUpperRK", "Hw_ReComputer", "Hw_DeutschRK", "Hw_WiringRK")
     for o in list(g.Group):
-        _remove_tree(doc, o)
+        if o.Name not in keep:
+            _remove_tree(doc, o)
+    for name in keep[:2]:
+        b = doc.getObject(name)
+        if b is not None and b not in g.Group:
+            g.addObject(b)
     rot = App.Rotation(V(0, 0, 1), 180)
     base = V(0, ev(doc, "Design.rc_y"), ev(doc, "Design.rc_z"))
     for i, so in enumerate(Part.read(step).Solids):
@@ -1607,14 +1895,136 @@ def add_recomputer(doc, step):
         f.Placement = App.Placement(base, rot)
         g.addObject(f)
         _paint(f, (0.3, 0.3, 0.32) if so.BoundBox.ZMin < -0.01 or so.BoundBox.ZMax > 20 else (0.6, 0.6, 0.62))
-    for k, sx in enumerate(("", "-")):
-        name = "RailLinkRC%d" % (k + 1)
-        l = doc.addObject("App::Link", name)
-        l.LinkedObject = doc.getObject("Rail")
-        l.setExpression(".Placement.Base.x", "%sDesign.rc_hpx / 2" % sx)
-        g.addObject(l)
-    doc.recompute()
-    return "Variant_ReComputer: %d envelope solids, 2 rails" % (len(g.Group) - 2)
+    return "Variant_ReComputer: %d envelope solids" % len([o for o in g.Group if o.Name.startswith("Ref_")])
+
+
+def add_recomputer_hardware(doc):
+    """Board screws, the platform lip's screws, and the SMAs and mic jack on
+    RearPlateRK3588, in Variant_ReComputer (hidden with it)."""
+    g = _clear_group(doc, "Hw_ReComputer")
+    top = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
+    if g not in top.Group:
+        hw = doc.getObject("Hardware")
+        if hw is not None and g in hw.Group:
+            hw.removeObject(g)
+        top.addObject(g)
+    z_top = ev(doc, "Design.rc_top")
+    for i, (x, y) in enumerate(_rk_holes()):
+        fastener(doc, g, "RK_BoardScrew%d" % i, "ISO7049-C", "ST2.9", (ev(doc, x), ev(doc, y), z_top),
+                 length=9.5, colour="zinc")
+    yb = ev(doc, "Design.y_back")
+    for i, sx in enumerate((1, -1)):
+        fastener(doc, g, "RK_LipScrew%d" % i, "ISO7049-C", "ST2.2",
+                 (sx * ev(doc, "Design.rc_lip_x"), yb, ev(doc, "Design.rc_lip_z")),
+                 axis=(0, 1, 0), length=9.5, colour="black")
+    x, z1, z2 = (ev(doc, "Design." + k) for k in ("rc_io_x", "rc_io_z1", "rc_io_z2"))
+    # GNSS (remote active antenna): the pigtail runs forward under the FM
+    # tuner, out beside it, to the receiver in front of the board (it is wired
+    # to header pins 1, 3, 5 and 6 on the board's front edge)
+    _sma(doc, g, None, "RK_GNSS_", 1, x, z2, runs=((0, -25, 0), (8, 0, 0), (0, -45, 0)), bend_r=5.0)
+    _fm_tuner(doc, g, x, z1)
+    # Wi-Fi pigtail runs forward beside the board, over the mic jack
+    _sma(doc, g, g, "RK_WiFi_", 1, -x, z1, runs=((0, -35, 0),))
+    # the mic cable runs forward beside the board to its 3.5 mm combo jack
+    # (via the headset splitter) on the header edge
+    yf = ev(doc, "Design.rc_y - Design.rc_pcb_w / 2") - 3.0
+    yj = ev(doc, "Design.y_back - Design.rp_t") - 34.5
+    _mic_jack(doc, g, "RK_", -x, z2, runs=((0, yf - yj, 0), (x + 32.0, 0, 0)), bend_r=10.0)
+    return "Hw_ReComputer %d" % len(g.Group)
+
+
+def _fm_tuner(doc, g, x, z):
+    """Nooelec NESDR SMArt v5 with its own SMA threaded out through the plate
+    (end cap in the plate's inside pocket, panel nut outside), a USB-A
+    extension socket on its plug, and a stub FM antenna."""
+    out = (0, 1, 0)
+    e = lambda k: ev(doc, "Design." + k)
+    yb = e("y_back")
+    yf = yb - e("rp_t") + e("fm_pocket")          # end cap face, in the pocket
+    w, h, l = e("fm_w"), e("fm_h"), e("fm_l")
+    body = Part.makeBox(w, l, h, V(x - w / 2, yf - l, z - h / 2))
+    _feature(doc, g, "RK_FM_Tuner", body, "black")
+    sma = _cyl(6.35, e("fm_sma_l"), (x, yf, z), out).cut(_cyl(4.6, 4.0, (x, yf + e("fm_sma_l") - 4.0, z), out))
+    sma = sma.fuse(_hex(8.0, 2.0, (x, yb, z), out))                     # panel nut
+    _feature(doc, g, "RK_FM_SMA", sma.removeSplitter(), "brass")
+    y0 = yf - l
+    plug = Part.makeBox(12.0, e("fm_usb_l"), 4.5, V(x - 6.0, y0 - e("fm_usb_l"), z - 2.25))
+    _feature(doc, g, "RK_FM_USBPlug", plug, "zinc")
+    ext = Part.makeBox(18.0, 30.0, 11.0, V(x - 9.0, y0 - e("fm_usb_l") + 2.0 - 30.0, z - 5.5))
+    _feature(doc, g, "RK_FM_USBExtension", ext, "black")
+    _feature(doc, g, "RK_FM_USBCable",
+             _cable((x, y0 - e("fm_usb_l") - 28.0, z), 4.5, [(0, -18, 0), (0, 0, -14)], 8.0), "cable")
+    a = _cyl(9.0, 12.0, (x, yf + e("fm_sma_l") - 2.0, z), out)
+    a = a.fuse(Part.makeSphere(5.0, V(x, yf + e("fm_sma_l") + 12.5, z)))
+    a = a.fuse(_cyl(10.0, 90.0, (x, yf + e("fm_sma_l") + 12.5, z), (0, 0, 1)))
+    a = a.fuse(Part.makeSphere(5.0, V(x, yf + e("fm_sma_l") + 12.5, z + 90.0)))
+    _feature(doc, g, "RK_FM_Antenna", a.removeSplitter(), "black")
+
+
+# Inside runs from the RK plate's Deutsch receptacles, as bundles of their real
+# size, so the fit check covers the space the wires need. (role, bundle d,
+# bend radius, runs from the receptacle's rear face).
+WIRING_RK = (
+    # 8 x 20 AWG straight forward into the amplifier's speaker terminals on its rear edge
+    ("Speakers", 6.4, 6.0, None),
+    # 4 x 12 AWG: across behind the amplifier, then forward beside it (+X) to
+    # its power block on the front edge
+    ("Power", 8.6, 6.0, ((0, -6.5, 0), ("x", 73.0), ("y", 40.0))),
+    # 2 x 20 AWG to the power feed: up over the power bundle, then alongside it
+    ("Aux", 4.4, 5.0, ((0, -6.0, 0), ("z", -20.0), ("x", 74.0), ("y", 60.0))),
+    # 6 x 20 AWG: across behind the amplifier (-X), back up through the rear
+    # wire slot, then forward beside the board to its header
+    ("CAN", 5.7, 5.0, ((0, -9.0, 0), ("x", -78.0), ("y", 140.0), ("z", 8.0), ("y", 92.0), ("x", -67.0))),
+)
+
+
+def add_wiring_rk(doc):
+    """Bundles from the RK plate's Deutsch receptacles to where their wires go
+    (Variant_ReComputer, Hw_WiringRK). Each starts on its receptacle's rear
+    face, on the plug axis."""
+    g = _clear_group(doc, "Hw_WiringRK")
+    top = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
+    if g not in top.Group:
+        hw = doc.getObject("Hardware")
+        if hw is not None and g in hw.Group:
+            hw.removeObject(g)
+        top.addObject(g)
+    amp_back = ev(doc, "Design.amp_yr")
+    term_z = ev(doc, "Design.lt_z0 + Design.tray_t + Design.amp_so") + 1.6 + 4.0   # terminal wire entries
+    for role, d, br, runs in WIRING_RK:
+        rec = doc.getObject("RK_%s_Receptacle" % role).Shape.BoundBox
+        boot = doc.getObject("RK_%s_Boot" % role).Shape.BoundBox
+        p = V(boot.Center.x, rec.YMin, boot.Center.z)
+        if runs is None:     # straight to the terminal block
+            vec = [(0, amp_back + 0.5 - p.y, term_z - p.z)]
+        else:
+            vec, q = [], V(p)
+            for r in runs:
+                if isinstance(r[0], str):          # ("x"|"y"|"z", absolute target)
+                    k = "xyz".index(r[0])
+                    v = [0.0, 0.0, 0.0]
+                    v[k] = r[1] - q[k]
+                else:
+                    v = list(r)
+                vec.append(tuple(v))
+                q = q + V(*v)
+        _feature(doc, g, "RK_%s_Inside" % role, _cable((p.x, p.y, p.z), d, vec, bend_r=br), "cable")
+    return "Hw_WiringRK %d" % len(g.Group)
+
+
+def add_deutsch_rk(doc, deutsch_dir, plugin_dir):
+    """Receptacles, mated plugs and harness tails for RearPlateRK3588's
+    re-centred row (DTM6, DTM8, DTP4, DTM2), in Variant_ReComputer."""
+    g = _clear_group(doc, "Hw_DeutschRK")
+    top = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
+    if g not in top.Group:
+        hw = doc.getObject("Hardware")
+        if hw is not None and g in hw.Group:
+            hw.removeObject(g)
+        top.addObject(g)
+    row = _deutsch_row(True)
+    return add_deutsch(doc, deutsch_dir, plugin_dir, keys=[k for k, _ in row], xs=dict(row),
+                       pre="RK_", group=g)
 
 
 def add_buck(doc, step):

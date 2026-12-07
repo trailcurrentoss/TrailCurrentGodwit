@@ -28,6 +28,8 @@ follows. Exports are in `../exports/Godwit_DD_*.step` / `.stl`.
 | RearPlateAviation | 172 × 94 | Concept variant. Round aviation connectors replace the Deutsch shelf. Hidden in the model. |
 | BezelDSI | 196 × 122 × 16.3 | Variant bezel for the Elecrow 7" 800×480 DSI panel (DSI07419T). Same outline and chassis screws as the Bezel, but 4.3 mm deeper, growing forward. The picture is centred on the DIN axis. Hidden in the model. |
 | ClampDSI | 181 × 112 × 4.3 | Clamp ring that holds the DSI panel in BezelDSI from behind. Hidden with it. |
+| RearPlateRK3588 | 172 × 94 | Rear plate for the Seeed reComputer RK3588. The board's own ports come through it, so there are no USB-A mounts; the SMAs and mic jack sit beside the board. Its Deutsch shelf is 130 mm wide and adds a DTM04-2P. Hidden in `Variant_ReComputer`. |
+| TrayUpperRK | 172 × 152 | Upper tray for the reComputer (the RK platform). Printed standoff bosses hold the board flush against RearPlateRK3588, and a lip on its rear edge screws to the plate. Hidden in `Variant_ReComputer`. |
 
 Every printed part is black ABS. The trays are meant to be milled
 from aluminium later, from the same geometry.
@@ -81,34 +83,116 @@ Each tray has rows of X-running M3 slots every 10 mm along Y. Two cases:
 
 ### Seeed reComputer RK3588 / RK3576
 
-Both run as bare boards, out of Seeed's 122 × 92 × 54.6 case, which fits
-neither deck. The two boards share a 115 × 85 outline, a 108.8 × 62.4 hole
-pattern and the same heights; only their I/O differs. Models and sources
-are in `TrailCurrentCommonCADFiles/SeeedReComputerRK/`; the enclosure shows
-the RK3588 in the hidden `Variant_ReComputer` group (`add_recomputer`).
+Both run as bare boards, out of Seeed's 122 × 92 × 54.6 case. The two boards
+share a 115 × 85 outline, a 108.8 × 62.4 hole pattern and the same heights;
+only their I/O differs. Board models and sources are in
+`TrailCurrentCommonCADFiles/SeeedReComputerRK/`.
 
-- The board lies across the unit, its long side along X, turned so the I/O
-  edge faces the rear plate (room for plugs) and the 40-pin header faces
-  the front. Two rails sit under the hole columns at X = ±54.4; the holes
-  land at Y 28.0 and 90.4, inside the rail slots (`rc_y`).
-- 4 mm standoffs on the rails (`rc_so`) put the board bottom at Z 13. The
-  underside parts (7.75 mm) then clear the tray by 2.25 mm and the fan
-  (28.25 mm above the board) clears the lid by 4.65 mm. All three heights
-  are calipered.
-- The board spans X ±57.5, well inside the wire notches (|X| ≥ 72).
-- The buck converter's Q6A position (X 30–60, Y 52–70) is under the board
-  and the +X rail. The reComputer takes 9–19 V directly; move or drop the
-  buck in this layout.
+The RK3588 sits **flush against the back wall** with its own ports through
+the rear plate, so the USB-A panel mounts are not used. The variant is three
+parts, built hidden in the `Variant_ReComputer` group with the board model and
+its hardware. To use it, swap `RearPlateRK3588` in for `RearPlate` and
+`TrayUpperRK` in for `TrayUpper`. Leave out the rails and the USB-A mounts.
+`RearPlate` stays as it is for other boards.
+
+- **Port openings come from Seeed's own case.** Seeed publishes STEP files
+  of the RK3588 case covers
+  (`recomputer_rk3588_top_cover_abs.stp` on files.seeedstudio.com), and the
+  top cover carries the I/O cutouts. Each opening in `RearPlateRK3588` is
+  Seeed's, plus `rc_cut_clr` (0.25 mm) a side because FDM holes print small.
+  Each one starts `rc_cut_b` (1.4 mm) below the PCB top, where Seeed's case
+  splits. Seen from behind, from left to right: DC jack, dual RJ45, three
+  HDMI (one in, two out), two USB-A stacks. The HDMI ports stand on edge,
+  so their openings are HDMI-shaped: a 45° bevel (`rc_hdmi_bev`, 2.3 mm) at
+  both ends of the narrow side, which faces the DC jack. The bevel stays
+  inside Seeed's own HDMI opening at every depth of their wall, so it can't
+  touch the connector.
+- **The connectors finish flush with the outside, which stays flat.** Any
+  change in the plate's thickness is on the inside. A 1.2 mm pocket in the
+  inside face (`rc_recess`), the board's length plus 0.5 mm each end wide
+  and spanning the port openings, takes the board's edge. The edge sits
+  0.2 mm off the pocket floor (`rc_wall_gap`; Seeed's case leaves 0.1).
+  The connectors stand 2 mm past the edge (`rc_io_over`), so their faces
+  end flush with the plain outside face, and the plate is 1.8 mm thick
+  round them so plugs seat fully.
+- **The platform locates the board.** `TrayUpperRK` slides in the upper
+  channels like `TrayUpper`, but reaches the plate. The bosses follow the
+  board's position (`rc_y`), so they move with the pocket depth. Four printed bosses,
+  6.5 mm across and 10 mm tall (`rc_so`), sit under the board's holes and put
+  the board bottom at Z 13. That leaves 2.25 mm under the underside parts and
+  4.65 mm between the fan and the lid. The board screws down with
+  ST2.9 × 9.5 pan-head self-tappers into Ø2.5 pilots. The screw fills the
+  3.25 mm board hole, so the board can't shift. Two lip blocks on the rear
+  edge (X ±30, 20 × 8 × 6 mm) take ST2.2 × 9.5 self-tappers through the
+  plate. The plate then sets the board's X position against the openings,
+  and pushing a plug in can't drive the board forward. The lip stays 4 mm
+  under the PCB, clear of the connectors' through-hole pins.
+- **Slot rows only in front of the board.** The platform keeps the tray's
+  slot rows up to 3 mm in front of the board (`rc_rows_y1`), so the buck
+  converter still zip-ties at its Q6A position (Y 52 to 70). The board itself
+  takes 9 to 19 V directly. All four wire slots stay open.
+- **Three SMAs and the mic jack.** These sit beside the board, in columns
+  at X ±68 (`rc_io_x`). On the +X side: GNSS at Z 14, its pigtail dropping
+  through the rear wire slot, and the FM tuner at Z 28. On the -X side:
+  Wi-Fi at Z 28 and the 3.5 mm mic jack at Z 14. The mic cable runs forward
+  beside the board to the splitter on its 3.5 mm combo jack.
+- **The FM tuner threads through its own hole.** The Nooelec NESDR SMArt v5
+  (59.1 × 16.9 × 14.2 mm, Nooelec's datasheet) passes its own SMA out through
+  the +X upper hole, with the panel nut outside. Its end cap sits in a
+  1.5 mm pocket in the plate's inside face (`fm_pocket`, 0.3 mm clearance a
+  side). The pocket keeps the body lying flat (16.9 mm across X), and it
+  leaves more SMA thread outside for the antenna. The body runs forward
+  beside the board. It clears the nearest part of the board (the DC jack)
+  by 3.5 mm, the GNSS bulkhead by 2.3 mm and the chassis by 2.4 mm. A USB-A
+  extension on its plug carries it to a USB port.
+- **A fourth Deutsch connector.** This plate adds a DTM04-2P (`Aux`, two
+  20 AWG wires) at the +X end of the bottom row, directly under the board's
+  DC barrel jack, the closest spot to it. To make room, the row is
+  re-centred: from the -X end it runs CAN DTM6, speakers DTM8, power DTP4,
+  DTM2 (`rc_dtm6_x` .. `rc_dtm2_x`), still with 6 mm finger gaps, and the
+  shelf widens to 130 mm (`rc_shelf_w`). The housings therefore sit about
+  13 mm from where they are on `RearPlate`, so the two plates' Deutsch
+  positions differ. The variant has its own receptacles, mated plugs and wire
+  tails (`Hw_DeutschRK`).
+- **Inside wiring is modelled for clearance** (`Hw_WiringRK` and the
+  pigtails and cables in `Hw_ReComputer`), each bundle at its real size:
+  - Speakers: 8 × 20 AWG straight forward from the DTM8 into the
+    amplifier's speaker terminals on its rear edge, 17 mm away.
+  - Power: 4 × 12 AWG across behind the amplifier, then forward in the
+    +X channel beside it toward its power block on the front edge.
+  - Aux (DTM2): up over the power bundle, then alongside it in the +X channel.
+  - CAN: across behind the amplifier (-X), up through the -X rear wire
+    slot, then forward beside the board to its header.
+  - GNSS: forward under the FM tuner and out beside it to the receiver in
+    front of the board (wired to header pins 1, 3, 5 and 6).
+  - Wi-Fi: forward beside the board (the AIC8800 is on the board).
+  - Mic: forward beside the board, then across its front edge to the
+    3.5 mm combo jack.
+  - FM tuner: its USB extension runs forward beside the board.
+- The fit check in the model shows no overlap between the board, the plate,
+  the platform, the chassis and the variant hardware.
+
+The RK3576 fits the same platform (same holes and heights), but its ports
+differ: one RJ45, a USB-C, one HDMI. It needs its own plate, cut from
+Seeed's RK3576 case in the same way.
 
 Modules without holes, such as the buck converter, zip-tie through two slot
 rows.
 
-Wires pass between the decks through four notches in the upper tray's long
-edges, 14 × 28 mm (`wire_nd`, `wire_nl`), giving about 10 × 28 mm clear
-inside the channel strips. The front pair is centred at Y 42; the rear pair
+Wires pass between the decks through four closed slots along the upper
+tray's long edges, 10 × 28 mm, from 4 to 14 mm in from the tray edge
+(`wire_bar`, `wire_nd`, `wire_nl`). The 4 mm bar left along the edge keeps
+the tray in one piece instead of leaving loose fingers that could snap, and
+it rides in the channel strip, so the edge is supported along its full
+length. A 2.5 mm solid frame (`wire_frame`) surrounds each opening: the
+slot rows run into the openings, so without it the strips between those
+rows would end loose; with it they join the frame, and the mounting slots in
+those rows stop 16.5 mm from the tray edge instead of 6 mm. Wires and
+connectors thread down through the opening rather than dropping in from the
+side. The front pair is centred at Y 42; the rear pair
 starts where the SBC rails end (Y 126) so the rails' rear bolts keep full
 bearing, and ends at the rear-plate posts. With the Q6A or Pi 5, the
-front-left notch sits under the left rail, so three are usable; the
+front-left slot sits under the left rail, so three are usable; the
 reComputer layout leaves all four open.
 
 ## Rear connectors
@@ -133,6 +217,23 @@ the sheet. Glue the receptacle into its housing; the plug's latch does the
 locking. Line-level audio to the amplifier stays inside the case, wired to its
 JST-XH inputs.
 
+## Printed bosses
+
+Every printed boss and standoff that stands up from a flat face has a 45°
+chamfer foot, 1.5 mm (`boss_ch`), round its base:
+
+- the bezel's ear and chassis screw bosses
+- the DSI bezel's clamp and chassis screw bosses
+- TrayUpperRK's four board standoffs
+
+Layer lines make a plain printed cylinder weak where it leaves the face it
+stands on, and the foot spreads that joint. It is a tapered pad (taper -45°)
+placed straight after each boss and before its pilot, so the pilot still runs
+the full depth. The ear and clamp bosses stand beside the display panel, so
+a pocket of the panel's outline (`PanelClear`, `PanelClearDSI`) trims their
+feet back out of the panel's space. The chassis's rear-plate posts sit in
+the corners against two walls and need no foot.
+
 ## Hardware
 
 - Bezel to chassis: 6 × ST2.9 × 9.5 pan-head self-tapping screws (ISO 7049), through
@@ -150,6 +251,9 @@ JST-XH inputs.
   rail's underside channel, and M2.5 × 4 pan heads go down through the board.
 - Buck converter: one cable tie over the module and through the slot rows either side.
 - Each rail: 2 × M3 × 10 socket heads in the counterbores, with nuts under the tray.
+- reComputer variant: 4 × ST2.9 × 9.5 pan-head self-tappers (ISO 7049) down through
+  the board into the platform bosses, and 2 × ST2.2 × 9.5 through RearPlateRK3588
+  into the platform lip.
 
 The model carries all of this hardware, grouped under `Hardware`:
 
@@ -168,6 +272,30 @@ It is for fit checks and renders. The `add_*` stages in `build_double_din.py`
 rebuild it from the sheet.
 
 ## Check before printing
+
+- **reComputer RK3588 variant.** The port openings come from Seeed's case
+  file, but these come from estimates or the video:
+  - The 2 mm the connectors stand past the board edge (`rc_io_over`) sets
+    the recess depth. If they stand further out, the board can't sit flush;
+    if less, the faces sit a little inside the recess. Caliper it.
+  - The PCB thickness (1.6 mm, `rc_pcb_t`). Every opening is measured from
+    the PCB top.
+  - The FM tuner: whether Nooelec's 59.1 mm includes the SMA or the USB plug
+    (`fm_l`, `fm_usb_l`), whether its SMA is centred on the end cap, and how
+    much SMA thread stands out of the end cap (`fm_sma_l`, taken as 8 mm).
+    With the 1.5 mm plate left at the pocket and a 2 mm nut, about 4.5 mm
+    of thread is left for the antenna.
+  - The inside port pocket is 116 mm wide; the FM tuner's pocket sits beside
+    it with a 1.25 mm wall between them.
+  - Wiring behind the amplifier is tight. The amplifier's rear edge spans
+    the whole Deutsch row, and the receptacles' rear faces are only 13.5 mm
+    (DTP4 power) to 20 mm (DTM2) from it. The 12 AWG power bundle has to turn
+    within about 6 mm of the receptacle. The power block on the amplifier's
+    front edge has 12 mm in front of it, to the back of the display, for its
+    wires to enter. Both are the same on the standard plate.
+  - Nothing has checked whether the underside is clear round each mounting
+    hole for a 6.5 mm boss (`rc_boss_d`). Seeed's case only presses on the
+    board at its holes. Look under the board before printing.
 
 - **DSI panel numbers to caliper.** Elecrow's drawing gives the outline, the
   corner-nut and Pi-mount patterns, and the active-area size. It does not give
