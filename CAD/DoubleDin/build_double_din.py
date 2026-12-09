@@ -35,7 +35,7 @@ Parts (one PartDesign Body each)
                (hidden with BezelDSI; swap both in for the UC-595 bezel)
     RearPlateRK3588  variant rear plate for the Seeed reComputer RK3588: its
                own ports open through the plate (Seeed's case openings), no
-               USB-A mounts, SMAs and mic jack beside the board (hidden)
+               USB-A mounts or mic jack, three SMAs beside the board (hidden)
     TrayUpperRK  variant upper tray (the RK platform): printed standoff
                bosses put the board's I/O edge flush against RearPlateRK3588,
                and a rear lip screws to the plate (hidden)
@@ -330,9 +330,9 @@ PARAMS = [
     ("rc_dc_h", "11.56 mm", "Seeed case: DC jack opening top above the PCB top"),
     ("rc_rec_m", "2 mm", "inside pocket margin above and below the port openings"),
     ("rc_recess", "=rp_t - rc_io_over + rc_wall_gap", "inside pocket depth round the ports: the board edge sits in it, so the connector faces (rc_io_over past the edge) end flush with the plain outside face"),
-    ("rc_io_x", "68 mm", "SMA / mic jack columns beside the board, X (+/-)"),
+    ("rc_io_x", "68 mm", "SMA columns beside the board, X (+/-)"),
     ("rc_io_z1", "28 mm", "upper row Z: an SMA each side (nuts clear the corner posts)"),
-    ("rc_io_z2", "14 mm", "lower row Z: GNSS SMA on +X, mic jack on -X (clear of the platform)"),
+    ("rc_io_z2", "14 mm", "lower row Z: GNSS SMA on +X (clear of the platform)"),
     ("rc_boss_d", "6.5 mm", "board standoff boss diameter"),
     ("rc_boss_pilot", "2.5 mm", "ST2.9 self-tap pilot: the screw fills the 3.25 mm board hole, so the board cannot shift"),
     ("rc_boss_pilot_l", "=rc_so", "pilot depth from the boss top (the platform's 3 mm stays under it)"),
@@ -1074,7 +1074,7 @@ def build_rear_plate(doc, name="RearPlate", aviation=False, rk3588=False):
     round panel holes for aviation connectors on the av_* row instead.
     rk3588=True builds RearPlateRK3588: the reComputer RK3588's own ports open
     through the plate (it sits flush against it on TrayUpperRK) in place of the
-    USB-A mounts, with the SMAs and mic jack moved beside the board."""
+    USB-A mounts or mic jack, with three SMAs beside the board."""
     p = new_body(doc, name)
     rp_w = "Design.in_w - 2 * Design.rp_clr"
     rp_h = "Design.in_h - 2 * Design.rp_clr"
@@ -1131,12 +1131,13 @@ def build_rear_plate(doc, name="RearPlate", aviation=False, rk3588=False):
             rect_c(sk, pre, "%s + (%s) / 2" % (x0, w), "%s + ((%s) + %s - Design.rc_cut_b) / 2" % (top, h, clr),
                    "%s + 2 * %s" % (w, clr), "%s + %s + Design.rc_cut_b" % (h, clr))
         pocket(p, "RKPorts", sk, "Design.rp_t", reversed_=True)
-        # SMAs and the mic jack beside the board; the platform lip's two screws
+        # three SMAs beside the board (no mic jack: the board's 3.5 mm jack is
+        # output only and feeds the amplifier; the cabin mic is USB); the
+        # platform lip's two screws
         sk = sketch(p, "sk_RKSideIO", "XZ_Plane", "-Design.y_back")
         circle(sk, "sma0", "Design.rc_io_x", "Design.rc_io_z2", "Design.sma_d")      # GNSS
         circle(sk, "sma1", "Design.rc_io_x", "Design.rc_io_z1", "Design.sma_d")      # FM tuner's own SMA
         circle(sk, "sma2", "-Design.rc_io_x", "Design.rc_io_z1", "Design.sma_d")     # Wi-Fi
-        circle(sk, "jack", "-Design.rc_io_x", "Design.rc_io_z2", "Design.jack_d")
         for i, sx in enumerate(("", "-")):
             circle(sk, "lip%d" % i, sx + "Design.rc_lip_x", "Design.rc_lip_z", "Design.rc_lip_screw")
         pocket(p, "RKSideIO", sk, "Design.rp_t", reversed_=True)
@@ -1899,8 +1900,9 @@ def add_recomputer(doc, step):
 
 
 def add_recomputer_hardware(doc):
-    """Board screws, the platform lip's screws, and the SMAs and mic jack on
-    RearPlateRK3588, in Variant_ReComputer (hidden with it)."""
+    """Board screws, the platform lip's screws, the three SMAs on
+    RearPlateRK3588 and the board's audio lead to the amplifier, in
+    Variant_ReComputer (hidden with it)."""
     g = _clear_group(doc, "Hw_ReComputer")
     top = _group(doc, "Variant_ReComputer", "Variant_ReComputer")
     if g not in top.Group:
@@ -1923,14 +1925,53 @@ def add_recomputer_hardware(doc):
     # to header pins 1, 3, 5 and 6 on the board's front edge)
     _sma(doc, g, None, "RK_GNSS_", 1, x, z2, runs=((0, -25, 0), (8, 0, 0), (0, -45, 0)), bend_r=5.0)
     _fm_tuner(doc, g, x, z1)
-    # Wi-Fi pigtail runs forward beside the board, over the mic jack
+    # Wi-Fi pigtail runs forward beside the board
     _sma(doc, g, g, "RK_WiFi_", 1, -x, z1, runs=((0, -35, 0),))
-    # the mic cable runs forward beside the board to its 3.5 mm combo jack
-    # (via the headset splitter) on the header edge
-    yf = ev(doc, "Design.rc_y - Design.rc_pcb_w / 2") - 3.0
-    yj = ev(doc, "Design.y_back - Design.rp_t") - 34.5
-    _mic_jack(doc, g, "RK_", -x, z2, runs=((0, yf - yj, 0), (x + 32.0, 0, 0)), bend_r=10.0)
+    _rk_audio(doc, g)
     return "Hw_ReComputer %d" % len(g.Group)
+
+
+# The RK3588's 3.5 mm jack (board model: aud_x0 -37.4, aud_w 9, aud_h 5.5,
+# mouth at the header edge, pcb_w / 2 + 0.5). Board turned 180 deg about Z:
+# world X, mouth distance in front of the board centre, axis above the PCB top.
+RK_AUDIO_JACK = (32.9, 43.0, 2.75)
+# The amplifier's JST-XH line inputs, board coordinates (AmplifierBoard sheet:
+# xh_x, xh1_y INPUT1, xh2_y INPUT2, header height xh_h, PCB thickness).
+AMP_XH = (83.1, 86.45, 114.5, 7.0, 1.6)
+
+
+def _rk_audio(doc, g):
+    """3.5 mm TRS lead from the board's headphone jack (output only, so the
+    cabin mic is USB) to the amplifier's JST-XH line inputs: forward across
+    the upper tray, down through the front +X wire pass-through, then a Y to
+    INPUT2 and INPUT1 so one stereo source drives all four channels."""
+    e = lambda k: ev(doc, "Design." + k)
+    x, mouth, dz = RK_AUDIO_JACK
+    ym, z = e("rc_y") - mouth, e("rc_top") + dz
+    plug_l, plug_d, cab = 16.0, 6.5, 3.5
+    _feature(doc, g, "RK_Audio_Plug", Part.makeCylinder(plug_d / 2, plug_l, V(x, ym, z), V(0, -1, 0)), "black")
+    # pass-through centre and the deck heights
+    xs = (e("in_w") - 2 * e("tray_clr")) / 2 - (e("wire_nd") + e("wire_bar")) / 2
+    ys = e("wire_y1")
+    z_up = e("ut_z0") + e("tray_t") + cab / 2 + 0.5        # lying on the upper tray
+    z_lo = e("ut_z0") - cab / 2 - 4.0                      # under the upper tray
+    # XH inputs in the enclosure (amplifier board turned -90 deg about Z)
+    bx, b1, b2, xh_h, pcb_t = AMP_XH
+    x0, y_xh = e("amp_xc") - 64.3, e("amp_yr") - bx
+    z_xh = e("lt_z0") + e("tray_t") + e("amp_so") + pcb_t + xh_h    # header top
+    xh_plugs = []
+    for i, by in enumerate((b2, b1)):
+        hx = x0 + by
+        xh_plugs.append(hx)
+        _feature(doc, g, "RK_Audio_XH%d" % (2 - i), Part.makeBox(9.9, 5.75, 4.0, V(hx - 4.95, y_xh - 2.875, z_xh)), "white")
+    z_xp = z_xh + 4.0 + cab / 2                            # cable into the plug tops
+    y0 = ym - plug_l
+    main = ((0, -8, 0), (0, 0, z_up - z), (0, ys - (y0 - 8), 0), (xs - x, 0, 0), (0, 0, z_lo - z_up),
+            (xh_plugs[0] - xs, 0, 0), (0, y_xh - ys, 0), (0, 0, z_xp - z_lo))
+    _feature(doc, g, "RK_Audio_Cable", _cable((x, y0, z), cab, main, 5.0), "black")
+    # the Y's second leg, from above INPUT2 across to INPUT1
+    leg = ((xh_plugs[1] - xh_plugs[0], 0, 0), (0, 0, z_xp - z_lo))
+    _feature(doc, g, "RK_Audio_Cable2", _cable((xh_plugs[0], y_xh, z_lo), cab, leg, 5.0), "black")
 
 
 def _fm_tuner(doc, g, x, z):

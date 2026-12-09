@@ -28,7 +28,7 @@ follows. Exports are in `../exports/Godwit_DD_*.step` / `.stl`.
 | RearPlateAviation | 172 × 94 | Concept variant. Round aviation connectors replace the Deutsch shelf. Hidden in the model. |
 | BezelDSI | 196 × 122 × 16.3 | Variant bezel for the Elecrow 7" 800×480 DSI panel (DSI07419T). Same outline and chassis screws as the Bezel, but 4.3 mm deeper, growing forward. The picture is centred on the DIN axis. Hidden in the model. |
 | ClampDSI | 181 × 112 × 4.3 | Clamp ring that holds the DSI panel in BezelDSI from behind. Hidden with it. |
-| RearPlateRK3588 | 172 × 94 | Rear plate for the Seeed reComputer RK3588. The board's own ports come through it, so there are no USB-A mounts; the SMAs and mic jack sit beside the board. Its Deutsch shelf is 130 mm wide and adds a DTM04-2P. Hidden in `Variant_ReComputer`. |
+| RearPlateRK3588 | 172 × 94 | Rear plate for the Seeed reComputer RK3588. The board's own ports come through it, so there are no USB-A mounts or mic jack; three SMAs sit beside the board. Its Deutsch shelf is 130 mm wide and adds a DTM04-2P. Hidden in `Variant_ReComputer`. |
 | TrayUpperRK | 172 × 152 | Upper tray for the reComputer (the RK platform). Printed standoff bosses hold the board flush against RearPlateRK3588, and a lip on its rear edge screws to the plate. Hidden in `Variant_ReComputer`. |
 
 Every printed part is black ABS. The trays are meant to be milled
@@ -131,11 +131,12 @@ its hardware. To use it, swap `RearPlateRK3588` in for `RearPlate` and
   slot rows up to 3 mm in front of the board (`rc_rows_y1`), so the buck
   converter still zip-ties at its Q6A position (Y 52 to 70). The board itself
   takes 9 to 19 V directly. All four wire slots stay open.
-- **Three SMAs and the mic jack.** These sit beside the board, in columns
+- **Three SMAs, no mic jack.** The SMAs sit beside the board, in columns
   at X ±68 (`rc_io_x`). On the +X side: GNSS at Z 14, its pigtail dropping
   through the rear wire slot, and the FM tuner at Z 28. On the -X side:
-  Wi-Fi at Z 28 and the 3.5 mm mic jack at Z 14. The mic cable runs forward
-  beside the board to the splitter on its 3.5 mm combo jack.
+  Wi-Fi at Z 28. The board's 3.5 mm jack is an output only, so it feeds the
+  amplifier instead, and the cabin mic is a USB microphone in one of the
+  board's USB ports.
 - **The FM tuner threads through its own hole.** The Nooelec NESDR SMArt v5
   (59.1 × 16.9 × 14.2 mm, Nooelec's datasheet) passes its own SMA out through
   the +X upper hole, with the panel nut outside. Its end cap sits in a
@@ -166,8 +167,10 @@ its hardware. To use it, swap `RearPlateRK3588` in for `RearPlate` and
   - GNSS: forward under the FM tuner and out beside it to the receiver in
     front of the board (wired to header pins 1, 3, 5 and 6).
   - Wi-Fi: forward beside the board (the AIC8800 is on the board).
-  - Mic: forward beside the board, then across its front edge to the
-    3.5 mm combo jack.
+  - Audio: a 3.5 mm TRS plug in the board's jack on its front edge, the
+    lead forward across the upper tray, down through the front +X wire
+    slot, then a Y to the amplifier's two JST-XH line inputs (INPUT2 and
+    INPUT1), so one stereo source drives all four channels.
   - FM tuner: its USB extension runs forward beside the board.
 - The fit check in the model shows no overlap between the board, the plate,
   the platform, the chassis and the variant hardware.
@@ -203,7 +206,7 @@ reComputer layout leaves all four open.
 | DTM04-08PA | Four speakers, + and − each. |
 | DTM04-6P | CAN: H, L and signal GND for each of the two buses, so isolated transceivers keep their own reference. |
 | 2 × dual USB-A 3.0 flush mount | One carries the two dials (USB HID). The other is general USB outside the case: cameras, drives, or a USB-A to USB-C adapter for media. Each is a 1-1/4 in (31.75 mm) round flange with two ports on a 26 mm thread (26.5 mm hole), 42 mm deep behind the flange, and two extension cables inside that plug into the computer's USB-A ports. |
-| 3.5 mm panel jack (M6) | Cabin mic in. A TRS panel-mount extension cable: its threaded socket goes through the plate (8 mm knurled nut outside), its body takes 12.4 × 34.5 mm behind it, and its plug goes into the mic socket of the sound card, or of a headset splitter on a board with a combined headphone and mic jack. Use a TRS (3-pole) PC-style electret mic. The Pi 5 has no audio input. |
+| 3.5 mm panel jack (M6) | Cabin mic in (`RearPlate` only; `RearPlateRK3588` has no jack and uses a USB mic). A TRS panel-mount extension cable: its threaded socket goes through the plate (8 mm knurled nut outside), its body takes 12.4 × 34.5 mm behind it, and its plug goes into the mic socket of the sound card, or of a headset splitter on a board with a combined headphone and mic jack. Use a TRS (3-pole) PC-style electret mic. The Pi 5 has no audio input. |
 | 3 × SMA bulkhead | GNSS, Wi-Fi/BT, FM/SDR. |
 
 The aviation variant keeps the same USB-A, jack and SMA row. It puts a GX20
