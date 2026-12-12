@@ -13,8 +13,10 @@ class QProcess;
 // "navigation" for guidance, "communication" for calls. Setting a role's
 // volume leaves the others alone.
 //
-// Uses wpctl, which ships with WirePlumber. Changes are coalesced, so a knob
-// spun quickly runs wpctl a few times, not once per detent.
+// Uses wpctl, which ships with WirePlumber. Each sink has its own wpctl
+// running, so a change to one role never waits behind another's, and changes
+// are coalesced: a knob spun quickly runs wpctl a few times, not once per
+// detent, and every sink follows along while it turns.
 //
 // Used on the head unit (eglfs) only, or with GODWIT_MIXER=1.
 class Mixer : public QObject
@@ -41,21 +43,19 @@ signals:
     void sinksReset();
 
 private:
-    struct Want { int volume = -1; int muted = -1; };
+    // One role sink's commands waiting to run, oldest first, and its wpctl
+    struct Sink { QList<QStringList> waiting; QProcess *proc = nullptr; };
 
-    void apply();
-    void flush();
-    void run(const QStringList &args);
+    void send(const QString &role, const QString &cmd, const QString &value);
+    void next(const QString &id);
     void resolve();
     void watch();
     QString idFor(const QString &role) const;
 
     bool m_available = false;
-    QHash<QString, Want> m_want;     // waiting to be applied
+    QHash<QString, Sink> m_sinks;    // PipeWire node id -> its commands
     QHash<QString, QString> m_ids;   // role -> PipeWire node id
     QHash<QString, QString> m_seen;  // the role sinks the watch saw last
-    QStringList m_queue;             // one wpctl command per entry, space separated
-    QProcess *m_proc = nullptr;
     QProcess *m_watchProc = nullptr;
     QTimer m_watchTimer;
 };

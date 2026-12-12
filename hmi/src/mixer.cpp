@@ -6,6 +6,8 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 Q_LOGGING_CATEGORY(lcMix, "godwit.mixer")
 
 namespace {
@@ -50,26 +52,66 @@ void Mixer::setVolume(const QString &role, int percent)
 {
     if (!m_available)
         return;
-    m_want[role].volume = qBound(0, percent, 100);
-    apply();
+    send(role, QStringLiteral("set-volume"), QString::number(qBound(0, percent, 100) / 100.0, 'f', 2));
 }
 
 void Mixer::setMuted(const QString &role, bool muted)
 {
     if (!m_available)
         return;
-    m_want[role].muted = muted ? 1 : 0;
-    apply();
+    send(role, QStringLiteral("set-mute"), QString::number(muted ? 1 : 0));
 }
 
-// A volume change is heard at once: with no wpctl running it goes out now.
-// While one runs, turns only update m_want, and when it finishes the latest
-// value goes out, never the ones turned past. Nothing waits for the knob to
-// stop, and a slow wpctl never builds a backlog the sound trails behind.
-void Mixer::apply()
+// A change is heard at once: with no wpctl running for that sink it goes out
+// now. While one runs, a newer value replaces the one waiting in its place,
+// so when it finishes the latest goes out, never the ones turned past.
+// Nothing waits for the knob or a held button to stop, a slow wpctl never
+// builds a backlog the sound trails behind, and since each sink has its own
+// wpctl, guidance and calls following the media volume never hold it up.
+void Mixer::send(const QString &role, const QString &cmd, const QString &value)
 {
-    if (!m_proc)
-        flush();
+    if (idFor(role).isEmpty())
+        resolve();
+    const QString id = idFor(role);
+    if (id.isEmpty()) {
+        qCWarning(lcMix) << "no PipeWire sink for role" << role;
+        return;
+    }
+    Sink &sink = m_sinks[id];
+    const QStringList args { cmd, id, value };
+    auto it = std::find_if(sink.waiting.begin(), sink.waiting.end(),
+                           [&cmd](const QStringList &w) { return w.first() == cmd; });
+    if (it != sink.waiting.end())
+        *it = args;
+    else
+        sink.waiting << args;
+    if (!sink.proc)
+        next(id);
+}
+
+void Mixer::next(const QString &id)
+{
+    Sink &sink = m_sinks[id];
+    if (sink.waiting.isEmpty())
+        return;
+    const QStringList args = sink.waiting.takeFirst();
+    sink.proc = new QProcess(this);
+    sink.proc->setProcessEnvironment(wpctlEnv());
+    connect(sink.proc, &QProcess::finished, this, [this, id, args](int code) {
+        Sink &sink = m_sinks[id];
+        if (code != 0) {
+            // PipeWire restarted, or the node went away: look the ids up
+            // again. What waited for this node is dropped, as the id may
+            // come back as some other node; sinksReset sets it all again.
+            qCWarning(lcMix) << "wpctl" << args << "failed:" << sink.proc->readAllStandardError().trimmed();
+            m_ids.clear();
+            sink.waiting.clear();
+        }
+        sink.proc->deleteLater();
+        sink.proc = nullptr;
+        next(id);
+    });
+    sink.proc->start(QStringLiteral("wpctl"), args);
 }
 
 void Mixer::resolve()
@@ -112,50 +154,4 @@ void Mixer::watch()
 QString Mixer::idFor(const QString &role) const
 {
     return m_ids.value(role);
-}
-
-void Mixer::flush()
-{
-    for (auto it = m_want.cbegin(); it != m_want.cend(); ++it) {
-        if (idFor(it.key()).isEmpty())
-            resolve();
-        const QString id = idFor(it.key());
-        if (id.isEmpty()) {
-            qCWarning(lcMix) << "no PipeWire sink for role" << it.key();
-            continue;
-        }
-        // A newer value replaces one still waiting for the same sink
-        const auto put = [this, &id](const QString &cmd, const QString &value) {
-            const QString head = cmd + QLatin1Char(' ') + id + QLatin1Char(' ');
-            m_queue.removeIf([&head](const QString &q) { return q.startsWith(head); });
-            m_queue << head + value;
-        };
-        if (it->volume >= 0)
-            put(QStringLiteral("set-volume"), QString::number(it->volume / 100.0, 'f', 2));
-        if (it->muted >= 0)
-            put(QStringLiteral("set-mute"), QString::number(it->muted));
-    }
-    m_want.clear();
-    if (!m_proc && !m_queue.isEmpty())
-        run(m_queue.takeFirst().split(QLatin1Char(' ')));
-}
-
-void Mixer::run(const QStringList &args)
-{
-    m_proc = new QProcess(this);
-    m_proc->setProcessEnvironment(wpctlEnv());
-    connect(m_proc, &QProcess::finished, this, [this, args](int code) {
-        if (code != 0) {
-            // PipeWire restarted, or the node went away: look the ids up again
-            qCWarning(lcMix) << "wpctl" << args << "failed:" << m_proc->readAllStandardError().trimmed();
-            m_ids.clear();
-        }
-        m_proc->deleteLater();
-        m_proc = nullptr;
-        if (!m_want.isEmpty())
-            flush(); // turned while this ran: queue the latest, then run on
-        else if (!m_queue.isEmpty())
-            run(m_queue.takeFirst().split(QLatin1Char(' ')));
-    });
-    m_proc->start(QStringLiteral("wpctl"), args);
 }
