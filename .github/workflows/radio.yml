@@ -1,0 +1,33 @@
+# Builds the radio DSP and runs its tests: the commands in radio/README.md.
+# The tests use synthetic signals only, so no tuner is needed.
+#
+# Kept deliberately small: read-only, no secrets, nothing uploaded or
+# published, and no action but checkout, pinned to a commit.
+
+name: Radio
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: |
+          cmake -S radio -B /tmp/radio-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/radio-build
+
+      - name: Test
+        run: ctest --test-dir /tmp/radio-build --output-on-failure
