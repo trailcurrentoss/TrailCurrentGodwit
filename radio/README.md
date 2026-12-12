@@ -36,8 +36,13 @@ a time.
 - **One at a time.** With more than one dongle plugged in, every app opens the
   first one librtlsdr finds.
 
-AM is not available. These tuners stop at about 24 MHz, and AM broadcast is at
-1 MHz, so AM would take an upconverter as well. Voice requests for AM say so.
+AM is not available yet. The tuners stop at about 24 MHz, but some dongles can
+also feed the RTL2832U directly, without the tuner (direct sampling). The NESDR
+SMArt v5 is one of them: Nooelec's
+[datasheet](http://www.nooelec.com/datasheets/100700) gives it 0.1 to 25 MHz
+this way, through the same SMA input, with no modification, which covers the AM
+broadcast band. `godwit-radio` does not use direct sampling yet, so voice
+requests for AM are answered that the tuner only receives FM.
 
 #### FM antenna
 
@@ -47,7 +52,8 @@ SMA.
 
 - **Amplified antennas.** Most factory and aftermarket amplified masts expect
   12 V, either up the centre conductor (phantom power) or on a separate wire.
-  The dongle cannot supply it: its bias tee gives about 4.5 V. Feed phantom
+  The dongle cannot supply it: the SMArt v5 has no bias tee, and those on
+  other dongles, such as the RTL-SDR Blog V4's, give about 4.5 V. Feed phantom
   power from a 12 V injector that blocks the DC from the dongle.
 - **Too much signal.** The dongle has an 8-bit converter, and the tuner's
   automatic gain, which `godwit-radio` uses, overloads about 10 dB sooner than
