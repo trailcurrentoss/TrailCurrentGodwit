@@ -22,12 +22,14 @@
 //         scandone
 
 #include "fmreceiver.h"
+#include "gaincontrol.h"
 #include "samplewatch.h"
 
 #include <rtl-sdr.h>
 
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -53,6 +55,12 @@ constexpr int kBandStep = 200000;
 // then the tuner's settling. The queue is 6 buffers of 16 KB, about 43 ms.
 constexpr int kDiscard = fm::kIqRate * 60 / 1000;
 constexpr uint32_t kBufferBytes = 16384;
+
+// The gain: where it starts, in tenths of a dB, and how often it is looked at.
+// A change reaches the samples the way a retune does, so the measurement is
+// held for the same time.
+constexpr int kStartGain = 400;
+constexpr int kGainEveryMs = 200;
 constexpr uint32_t kBuffers = 6;
 
 // What counts as a station when seeking. An empty channel reads 0 to 3 dB and
@@ -70,6 +78,7 @@ struct Shared
     unsigned seen = 0;
     std::atomic<bool> silent { false };
     SampleWatch watch;
+    fm::Drive drive;                  // the converter since the gain last looked; under lock
     std::vector<int16_t> pcm;
     std::vector<char> carry;          // audio a full pipe would not take yet
 };
@@ -117,9 +126,21 @@ void onSamples(unsigned char *buf, uint32_t len, void *ctx)
             s.rx.retune(kDiscard);
         }
         s.rx.setSilent(s.silent.load());
+        s.drive.add(buf, len);
         s.rx.process(buf, len, s.pcm);
     }
     writeAudio(s);
+}
+
+// The tuner's gain steps, in tenths of a dB; none for a tuner librtlsdr has no
+// table for
+std::vector<int> tunerGains(rtlsdr_dev_t *dev)
+{
+    const int n = rtlsdr_get_tuner_gains(dev, nullptr);
+    std::vector<int> gains(n > 0 ? size_t(n) : 0);
+    if (n > 0)
+        rtlsdr_get_tuner_gains(dev, gains.data());
+    return gains;
 }
 
 void line(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -277,7 +298,7 @@ private:
 int main(int argc, char **argv)
 {
     int hz = kBandLo;
-    int gainTenths = -1;    // the tuner's automatic gain
+    int gainTenths = -1;    // set by the loop below
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--freq"))
             hz = atoi(argv[i + 1]);
@@ -301,9 +322,18 @@ int main(int argc, char **argv)
         return 2;
     }
     rtlsdr_set_sample_rate(s.dev, fm::kIqRate);
-    rtlsdr_set_tuner_gain_mode(s.dev, gainTenths >= 0 ? 1 : 0);
+    // The RTL2832's own digital gain stays off: it would scale the samples
+    // after the converter, where clipping is counted
+    rtlsdr_set_agc_mode(s.dev, 0);
+    // A fixed gain from --gain, else the loop's. A tuner with no table of
+    // gains keeps its own automatic gain.
+    fm::GainControl gain(tunerGains(s.dev), kStartGain);
+    const bool loop = gainTenths < 0 && !gain.empty();
+    rtlsdr_set_tuner_gain_mode(s.dev, gainTenths >= 0 || loop ? 1 : 0);
     if (gainTenths >= 0)
         rtlsdr_set_tuner_gain(s.dev, gainTenths);
+    else if (loop)
+        rtlsdr_set_tuner_gain(s.dev, gain.gain());
     rtlsdr_reset_buffer(s.dev);
 
     Tuner tuner(s);
@@ -319,10 +349,28 @@ int main(int argc, char **argv)
     std::string pending;
     pollfd in { STDIN_FILENO, POLLIN, 0 };
     bool open = true;
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point gainLooked = Clock::now();
     while (open && !gone) {
         if (s.watch.stalled()) {
             line("error no-tuner");
             _exit(2);
+        }
+        const Clock::time_point now = Clock::now();
+        const int sinceMs = int(std::chrono::duration_cast<std::chrono::milliseconds>(now - gainLooked).count());
+        if (loop && sinceMs >= kGainEveryMs) {
+            gainLooked = now;
+            fm::Drive drive;
+            {
+                std::lock_guard<std::mutex> hold(s.lock);
+                drive = s.drive;
+                s.drive = fm::Drive();
+            }
+            if (gain.update(drive, sinceMs)) {
+                rtlsdr_set_tuner_gain(s.dev, gain.gain());
+                std::lock_guard<std::mutex> hold(s.lock);
+                s.rx.holdMeasurement(kDiscard);
+            }
         }
         const int ready = ::poll(&in, 1, 50);
         if (ready > 0) {
