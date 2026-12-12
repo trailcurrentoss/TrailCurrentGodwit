@@ -29,6 +29,9 @@ SRC_URI = "file://hmi \
            file://godwit-restart.path \
            file://godwit-restart.service"
 S = "${UNPACKDIR}/hmi"
+# fmband.h sits outside S, so its path in the debug info needs a map of its own
+# (-fcanon-prefix-map resolves hmi/src/../../radio to radio, past the map for S)
+DEBUG_PREFIX_MAP += "-ffile-prefix-map=${UNPACKDIR}/radio=${TARGET_DBGSRC_DIR}/radio"
 
 DEPENDS = "qtbase qtdeclarative qtdeclarative-native qtsvg qtmultimedia qtshadertools-native valhalla boost taglib"
 
