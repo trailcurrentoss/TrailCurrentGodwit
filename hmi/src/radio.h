@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../radio/src/fmband.h"
+
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
@@ -55,6 +57,11 @@ class Radio : public QObject
     Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
     // Stations by name, for the voice assistant: { f: MHz, n: name }
     Q_PROPERTY(QVariantList known READ known NOTIFY knownChanged)
+    // The FM band, in MHz: its lowest and highest channels and the step between
+    // them, as godwit-radio tunes it (fmband.h)
+    Q_PROPERTY(double bandLo READ bandLo CONSTANT)
+    Q_PROPERTY(double bandHi READ bandHi CONSTANT)
+    Q_PROPERTY(double bandStep READ bandStep CONSTANT)
 
 public:
     explicit Radio(QObject *parent = nullptr);
@@ -65,6 +72,9 @@ public:
     void setActive(bool active);
     double frequency() const { return m_hz / 1e6; }
     void setFrequency(double mhz);
+    static double bandLo() { return fm::kBandLoHz / 1e6; }
+    static double bandHi() { return fm::kBandHiHz / 1e6; }
+    static double bandStep() { return fm::kBandStepHz / 1e6; }
     bool tunerHeld() const { return m_held; }
     bool tunerFound() const { return m_tunerFound; }
     bool seeking() const { return m_seeking; }
@@ -119,7 +129,7 @@ private:
     QProcess *m_exiting = nullptr;
     QByteArray m_buffer;
 
-    int m_hz = 87900000;
+    int m_hz = fm::kBandLoHz;
     bool m_tunerFound = true;
     bool m_seeking = false;
     bool m_scanning = false;
