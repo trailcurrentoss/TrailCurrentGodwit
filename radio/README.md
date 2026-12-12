@@ -59,7 +59,8 @@ SMA.
 - **For AM, later.** An unamplified whip is made for a car radio's
   high-impedance input. Into the dongle's 50 Ω input, a whip about 1 m long
   delivers roughly 36 dB less signal at 530 kHz, and 26 dB less at 1700 kHz,
-  than into a car radio. An antenna with its own AM amplifier makes up much of
+  than into a car radio. That is an estimate from the whip's 10 to 20 pF
+  against a car radio's input of about 80 pF, not a measurement. An antenna with its own AM amplifier makes up much of
   that. Few makers publish the AM output's level or impedance, so try one with
   the dongle before relying on it.
 - **Too much signal.** The dongle has an 8-bit converter, and the tuner's
