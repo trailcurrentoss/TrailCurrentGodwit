@@ -60,6 +60,15 @@ on the tuner's gain. An empty channel reads 0 to 3 dB. A weak station reads
 about 9 and a strong one 15 to 20; a real station's own wide peaks stop it
 reading higher.
 
+The tuner runs at a fixed gain from its own table, not its automatic gain,
+which overloads about 10 dB sooner (HB9AJG's measurements of the R820T). Every
+200 ms `godwit-radio` looks at how hard the 8-bit converter was driven. It turns
+the gain down about 6 dB at once if more than one sample in 10,000 hit full scale or
+the level is above -10 dBFS, and up one step after 2.5 s with nothing clipped
+below -25 dBFS. It starts at 40 dB. The signal reading leaves out the moments
+around a change. These thresholds come from the literature and still need
+checking on the air.
+
 ## Aircraft
 
 `godwit-adsb` decodes the ADS-B broadcasts aircraft send on 1090 MHz: who they
@@ -241,7 +250,8 @@ tests need only a compiler. One test synthesises a complete FM broadcast, with
 stereo, pilot and RDS, and checks what the receiver makes of it. The others check
 the ADS-B and AIS decoders against published messages, then transmit those in I/Q
 at every phase of a bit, in noise. Another transmits Weather Radio on all seven
-channels and checks the station table:
+channels and checks the station table. The last drives the FM gain loop with
+synthetic converter levels:
 
 ```sh
 cmake -S radio -B /tmp/radio-build -DCMAKE_BUILD_TYPE=Release
@@ -257,8 +267,8 @@ godwit-radio --freq 97500000 | pw-play --raw --rate 57000 --channels 2 --format 
 ```
 
 The commands it takes and the lines it prints are at the top of
-[`src/main.cpp`](src/main.cpp). `--gain <tenths of a dB>` replaces the tuner's
-automatic gain.
+[`src/main.cpp`](src/main.cpp). `--gain <tenths of a dB>` fixes the gain, in
+place of the loop that sets it.
 
 ## Licence
 

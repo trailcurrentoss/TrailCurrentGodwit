@@ -39,6 +39,9 @@ add_executable(wxradio-test tests/wxradio_test.cpp)
 target_link_libraries(wxradio-test PRIVATE wxradio)
 target_compile_definitions(wxradio-test PRIVATE WX_STATION_TABLE="${CMAKE_CURRENT_SOURCE_DIR}/data/nwr-stations.tsv")
 add_test(NAME wxradio COMMAND wxradio-test)
+add_executable(gaincontrol-test tests/gaincontrol_test.cpp)
+target_link_libraries(gaincontrol-test PRIVATE fmreceiver)
+add_test(NAME gaincontrol COMMAND gaincontrol-test)
 
 # The tuner itself: only where librtlsdr is installed
 find_library(RTLSDR_LIBRARY rtlsdr)
