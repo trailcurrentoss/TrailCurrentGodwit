@@ -238,10 +238,13 @@ tuner's automatic gain.
 
 The image builds them all with the `godwit-radio` recipe. On a PC, the DSP and its
 tests need only a compiler. One test synthesises a complete FM broadcast, with
-stereo, pilot and RDS, and checks what the receiver makes of it. The others check
-the ADS-B and AIS decoders against published messages, then transmit those in I/Q
-at every phase of a bit, in noise. Another transmits Weather Radio on all seven
-channels and checks the station table:
+stereo, pilot and RDS, and checks what the receiver makes of it. A second measures
+the receiver's response from the same kind of broadcast: the de-emphasis curve,
+stereo separation with the pilot a little off frequency, how far the pilot is kept
+out of the audio, and RDS from a mono station. Two more check the ADS-B and AIS
+decoders against published messages, then transmit those in I/Q at every phase of
+a bit, in noise. The last transmits Weather Radio on all seven channels and checks
+the station table:
 
 ```sh
 cmake -S radio -B /tmp/radio-build -DCMAKE_BUILD_TYPE=Release
