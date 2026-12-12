@@ -410,6 +410,8 @@ QtObject {
     }
     // Everything a station can be asked for by name
     function radioStations() { return Radio.available ? Radio.known : D.FM.concat(D.AM); }
+    // The FM channels a spoken frequency must be one of, as the tuner has them
+    readonly property var fmBand: ({ lo: Radio.bandLo, hi: Radio.bandHi, step: Radio.bandStep })
     // The Media app: the queue row the right knob is on, which panel the right
     // card shows (queue | browse) and the Browse row it is on
     property var media: ({ sel: 0, panel: "queue", bsel: 0 })
@@ -935,7 +937,7 @@ QtObject {
             chimeThen(function () { if (hmi.asking && hmi.ask.stage === "listening") Dictation.listen(); });
             return;
         }
-        var c = Intents.match(text, callable().map(function (x) { return x.n; }), radioStations());
+        var c = Intents.match(text, callable().map(function (x) { return x.n; }), radioStations(), fmBand);
         askTo(ask.stage, { heard: text });
         if (c) { doCommand(c); return; }
         if (!Llm.available) { endAsk(); answer(Intents.HELP); return; }
@@ -946,7 +948,7 @@ QtObject {
         target: Llm
         function onUnderstood(cmd) {
             if (!hmi.asking || hmi.ask.stage !== "thinking") return;
-            var c = Intents.fromModel(cmd, hmi.radioStations());
+            var c = Intents.fromModel(cmd, hmi.radioStations(), hmi.fmBand);
             if (c) hmi.doCommand(c, true);
             else hmi.converse(hmi.ask.heard);
         }
@@ -1963,7 +1965,7 @@ QtObject {
     function radioTune(d) {
         takeRadio();
         upd("radio", function (r) {
-            return r.band === "FM" ? { fm: Math.round(Ring.clamp(r.fm + d * 0.2, 87.9, 107.9) * 10) / 10 }
+            return r.band === "FM" ? { fm: Math.round(Ring.clamp(r.fm + d * Radio.bandStep, Radio.bandLo, Radio.bandHi) * 10) / 10 }
                                    : { am: Ring.clamp(r.am + d * 10, 530, 1700) };
         });
     }
@@ -3528,7 +3530,7 @@ QtObject {
                        spec: Ring.mark5(an > 1 ? trackSel / (an - 1) : 0, Ring.CYAN) });
         }
         case "radio": {
-            var Rr = radio, fm = Rr.band === "FM", f = fm ? Rr.fm : Rr.am, S = sig(), pos = fm ? (f - 87.9) / 20 : (f - 530) / 1170;
+            var Rr = radio, fm = Rr.band === "FM", f = fm ? Rr.fm : Rr.am, S = sig(), pos = fm ? (f - Radio.bandLo) / (Radio.bandHi - Radio.bandLo) : (f - 530) / 1170;
             var sg = S.sig, col = Ring.sigCol(sg);
             return mkEnc({ label: Rr.band, value: fm ? f.toFixed(1) : f, sub: S.stn ? S.stn.n + " · " + S.stn.g : radioStatus(),
                        haptic: !Radio.available ? sg : fm ? Radio.signalAt(f) : 0,

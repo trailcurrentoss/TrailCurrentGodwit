@@ -36,7 +36,9 @@ AM is not available. These tuners stop at about 24 MHz, and AM broadcast is at
   `/var/lib/godwit/radio.json`.
 
 The band plan and de-emphasis are North America's (87.9 to 107.9 MHz in 200 kHz
-steps, 75 µs), as are the call signs and programme types read from RDS.
+steps, 75 µs), as are the call signs and programme types read from RDS. The band
+is defined once, in `src/fmband.h`, which the HMI uses too: its dial, tuning knob
+and voice assistant offer only the channels `godwit-radio` tunes.
 
 ### How it works
 
