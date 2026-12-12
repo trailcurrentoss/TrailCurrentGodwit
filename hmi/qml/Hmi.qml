@@ -1079,6 +1079,12 @@ QtObject {
     }
     function tuneByVoice(c) {
         var R = radio, b = c.band || R.band, f;
+        if (c.noStation) {
+            answer(c.band === "FM"
+                   ? c.freq + " isn't an FM station. FM runs from " + Radio.bandLo.toFixed(1) + " to " + Radio.bandHi.toFixed(1) + "."
+                   : c.freq + " isn't an AM station. AM runs from 530 to 1710.");
+            return;
+        }
         if (c.preset) {
             var p = R.presets[c.preset - 1];
             if (!p) { answer("There is no preset " + c.preset + "."); return; }

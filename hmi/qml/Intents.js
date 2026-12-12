@@ -229,7 +229,10 @@ function radio(text, stations, fmBand) {
         if (band !== "AM" && f > 108 && f % 10 !== 0 && inBand("FM", f / 10, fmBand)) { band = "FM"; f = f / 10; }
         if (!band) band = f <= 108 ? "FM" : "AM";
         if (inBand(band, f, fmBand)) return { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) };
-        return null;
+        // Plainly the radio, on a frequency that is no station: say so here.
+        // Left to the model, the conversation can claim it tuned. Without a
+        // radio word the number may be anything ("go to 2050 Main Street")
+        return context ? { action: "radio", band: band, freq: f, noStation: true } : null;
     }
     // A station's name is whatever it broadcasts, so none of it is a pattern
     var hit = (stations || []).find(function (x) {
@@ -358,7 +361,8 @@ function fromModel(cmd, stations, fmBand) {
         var f = parseFloat(cmd.frequency), band = str(cmd.band).toUpperCase();
         if (!isNaN(f)) {
             if (band !== "FM" && band !== "AM") band = f <= 108 ? "FM" : "AM";
-            return inBand(band, f, fmBand) ? { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) } : null;
+            return inBand(band, f, fmBand) ? { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) }
+                                           : { action: "radio", band: band, freq: f, noStation: true };
         }
         if (str(cmd.station)) return radio("radio " + str(cmd.station), stations, fmBand) || null;
         return { action: "radio" };
