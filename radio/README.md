@@ -23,8 +23,41 @@ Any RTL2832U dongle with an R820T or R820T2 tuner (tested with a Nooelec NESDR
 SMArt v5) and an FM antenna. Plug it in at any time: the app says "Tuner not
 connected" until it appears.
 
+The dongle is shared by the Radio, Aircraft, Ships and Weather Radio apps, one at
+a time.
+
+- **Other dongles.** librtlsdr 2.0.2, which the image uses, also drives the R828D
+  tuner in the RTL-SDR Blog V4, but that dongle has not been tried with Godwit.
+- **USB IDs.** The udev rule
+  ([`72-godwit-sdr.rules`](../os/meta-godwit/recipes-godwit/godwit-radio/files/72-godwit-sdr.rules))
+  lets the HMI's user open dongles that report `0bda:2832` or `0bda:2838`, as
+  RTL2832U dongles usually do. A dongle with another ID shows as not connected
+  until a line for it is added there.
+- **One at a time.** With more than one dongle plugged in, every app opens the
+  first one librtlsdr finds.
+
 AM is not available. These tuners stop at about 24 MHz, and AM broadcast is at
 1 MHz, so AM would take an upconverter as well. Voice requests for AM say so.
+
+#### FM antenna
+
+The dongle's input is a 50 Ω SMA socket. Any FM antenna will do: a whip, or the
+vehicle's AM/FM antenna through an adapter from its plug (Motorola or Fakra) to
+SMA.
+
+- **Amplified antennas.** Most factory and aftermarket amplified masts expect
+  12 V, either up the centre conductor (phantom power) or on a separate wire.
+  The dongle cannot supply it: its bias tee gives about 4.5 V. Feed phantom
+  power from a 12 V injector that blocks the DC from the dongle.
+- **Too much signal.** The dongle has an 8-bit converter, and the tuner's
+  automatic gain, which `godwit-radio` uses, overloads about 10 dB sooner than
+  a fixed gain does
+  ([HB9AJG's 2013 measurements](https://wiki.kewl.org/_media/downloads:hb9ajg.pdf),
+  at 145 and 435 MHz). Near a strong transmitter, an amplified antenna or a wideband TV/FM amplifier,
+  such as an RV's, can push it over. Then stations sound distorted and a scan
+  finds stations on channels that are empty. Try without the amplifier.
+- **Interference.** Keep the dongle and its cable away from the head unit and
+  the display, on a short USB extension if need be.
 
 ### How it is used
 

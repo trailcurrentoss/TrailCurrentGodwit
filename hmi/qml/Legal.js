@@ -61,7 +61,7 @@ var COMPONENTS = [
       role: "Reads the title, artist, album and cover of music files. Licensed under LGPL-2.1 or MPL-1.1; Godwit links it dynamically, so it can be replaced with a modified version." },
     { n: "libusb", ver: "", lic: ["LGPL-2.1-or-later"], by: "Copyright (c) libusb contributors",
       role: "USB access for librtlsdr. Linked dynamically." },
-    { n: "librtlsdr", ver: "2.0.2", lic: ["GPL-2.0-only"], by: "Copyright (c) Steve Markgraf, Dimitri Stolnikov and rtl-sdr contributors",
+    { n: "librtlsdr", ver: "2.0.2", lic: ["GPL-2.0-or-later"], by: "Copyright (c) Steve Markgraf, Dimitri Stolnikov and rtl-sdr contributors",
       role: "Reads the USB tuner dongle. Licensed under GPL-2.0 or later. Linked only by godwit-radio, godwit-adsb, godwit-ais and godwit-wxradio, which run as their own programs; source code is available from gitea.osmocom.org/sdr/rtl-sdr and on request." },
     { n: "Standing Data", ver: "", lic: ["CC0-1.0"], by: "Virtual Radar Server and the users who contributed to its database. Dedicated to the public domain under CC0 1.0",
       role: "Aircraft types and flight routes in the Aircraft app. Contributed by volunteers, so it can be out of date or wrong. github.com/vradarserver/standing-data" },

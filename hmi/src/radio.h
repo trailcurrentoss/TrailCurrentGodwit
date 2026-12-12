@@ -9,7 +9,8 @@
 
 class QProcess;
 
-// The FM tuner, on an RTL-SDR dongle, which the Aircraft app also uses.
+// The FM tuner, on the RTL-SDR dongle the Aircraft, Ships and Weather Radio apps
+// also use.
 // godwit-radio ([../radio]) demodulates it and pw-play carries the sound to
 // PipeWire's multimedia role, as music takes.
 // Both run only while the radio is what is heard, so the tuner is idle and the
@@ -34,8 +35,8 @@ class Radio : public QObject
     // In MHz. Also moves by itself when seeking or after a scan: see tunedTo.
     Q_PROPERTY(double frequency READ frequency WRITE setFrequency NOTIFY tunedTo)
     // It has the dongle, or is still letting go of it. There is only the one:
-    // the Aircraft app must wait for this to go false, as the radio must for
-    // Aircraft.tunerHeld.
+    // the Aircraft, Ships and Weather Radio apps must wait for this to go false,
+    // as the radio must for their tunerHeld.
     Q_PROPERTY(bool tunerHeld READ tunerHeld NOTIFY tunerHeldChanged)
     // False while the dongle is missing
     Q_PROPERTY(bool tunerFound READ tunerFound NOTIFY stateChanged)
