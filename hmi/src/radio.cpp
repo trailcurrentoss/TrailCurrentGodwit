@@ -33,14 +33,16 @@ double signalOf(double snrDb)
     return qRound(std::clamp((snrDb - 3) / 16, 0.0, 1.0) * 20) / 20.0;
 }
 
-// Programme types as North America's RBDS has them
+// Programme types as North America's RBDS has them (NRSC-4-B). 27 and 28 are
+// unassigned
 QString genreOf(int pty)
 {
     static const char *const names[] = {
         "", "News", "Information", "Sports", "Talk", "Rock", "Classic Rock", "Adult Hits",
         "Soft Rock", "Top 40", "Country", "Oldies", "Soft", "Nostalgia", "Jazz", "Classical",
         "R&B", "Soft R&B", "Language", "Religious Music", "Religious Talk", "Personality",
-        "Public", "College", "", "", "", "", "", "Weather", "", "",
+        "Public", "College", "Spanish Talk", "Spanish Music", "Hip-Hop", "", "", "Weather",
+        "Emergency Test", "Emergency",
     };
     return pty >= 0 && pty < 32 ? QString::fromLatin1(names[pty]) : QString();
 }
