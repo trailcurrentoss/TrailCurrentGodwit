@@ -117,6 +117,11 @@ public:
     // which were already on their way when the tuner moved
     void retune(int discardIqSamples);
 
+    // After a change of the tuner's gain: start the measurement afresh and
+    // leave out this many samples, so the step in the envelope is not read as
+    // a poor signal. The audio carries on, as FM does not depend on the level.
+    void holdMeasurement(int iqSamples);
+
     // Interleaved unsigned 8-bit I/Q in; interleaved s16 stereo appended to pcm
     void process(const uint8_t *iq, size_t bytes, std::vector<int16_t> &pcm);
 
@@ -143,6 +148,7 @@ private:
     double m_sumMag = 0, m_sumPow = 0, m_sumMpx = 0, m_sumMpx2 = 0;
     int m_blockN = 0;
     int m_measured = 0;
+    int m_hold = 0;         // multiplex samples still to leave out
     Quality m_quality;
 
     // Pilot: a narrow bandpass, then a PLL

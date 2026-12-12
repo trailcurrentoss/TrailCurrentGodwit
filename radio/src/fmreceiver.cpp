@@ -334,6 +334,7 @@ void Receiver::retune(int discardIqSamples)
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
     m_blockN = 0;
     m_measured = 0;
+    m_hold = 0;
     m_quality = Quality();
     m_bp1 = m_bp2 = m_bpy1 = m_bpy2 = 0;
     m_theta = 0;
@@ -344,6 +345,14 @@ void Receiver::retune(int discardIqSamples)
     m_blendNow = 0;
     m_gainNow = 0;
     m_gainTarget = 0;
+}
+
+void Receiver::holdMeasurement(int iqSamples)
+{
+    // A block begun at the old gain would mix the two levels
+    m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
+    m_blockN = 0;
+    m_hold = iqSamples / (kIqRate / kMpxRate);
 }
 
 void Receiver::process(const uint8_t *iq, size_t bytes, std::vector<int16_t> &pcm)
@@ -413,8 +422,10 @@ void Receiver::mpxSample(float zi, float zq)
 {
     // Envelope: an FM carrier's is steady, noise's is not
     const float pow = zi * zi + zq * zq;
-    m_sumPow += pow;
-    m_sumMag += std::sqrt(pow);
+    if (m_hold == 0) {
+        m_sumPow += pow;
+        m_sumMag += std::sqrt(pow);
+    }
 
     // Frequency, as the phase step from the sample before
     const float re = zi * m_prevI + zq * m_prevQ;
@@ -422,8 +433,10 @@ void Receiver::mpxSample(float zi, float zq)
     m_prevI = zi;
     m_prevQ = zq;
     const float mpx = std::atan2(im, re) * kDiscGain;
-    m_sumMpx += mpx;
-    m_sumMpx2 += mpx * mpx;
+    if (m_hold == 0) {
+        m_sumMpx += mpx;
+        m_sumMpx2 += mpx * mpx;
+    }
 
     // Narrow bandpass at the pilot: 200 Hz wide, around 19 kHz
     static const double w0 = 2 * kPi * 19000.0 / kMpxRate;
@@ -464,7 +477,9 @@ void Receiver::mpxSample(float zi, float zq)
         m_rds.sample(m_rdsI.output(), m_rdsQ.output());
     }
 
-    if (++m_blockN >= kBlock)
+    if (m_hold > 0)
+        --m_hold;
+    else if (++m_blockN >= kBlock)
         endBlock();
 }
 
