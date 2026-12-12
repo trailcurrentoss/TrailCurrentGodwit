@@ -15,7 +15,8 @@ class QProcess;
 // [../radio] while it is open. The decoder prints a line each for what it hears;
 // the subclass turns those into the list.
 //
-// There is one dongle, shared with the radio: see tunerHeld.
+// There is one dongle, shared with the Radio and Weather Radio apps: see
+// tunerHeld.
 //
 // Used on the head unit (eglfs) only, or with GODWIT_RADIO=1. Elsewhere available
 // stays false and the app shows the simulator's demo data.
