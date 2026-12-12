@@ -23,8 +23,61 @@ Any RTL2832U dongle with an R820T or R820T2 tuner (tested with a Nooelec NESDR
 SMArt v5) and an FM antenna. Plug it in at any time: the app says "Tuner not
 connected" until it appears.
 
-AM is not available. These tuners stop at about 24 MHz, and AM broadcast is at
-1 MHz, so AM would take an upconverter as well. Voice requests for AM say so.
+The dongle is shared by the Radio, Aircraft, Ships and Weather Radio apps, one at
+a time.
+
+- **Other dongles.** librtlsdr 2.0.2, which the image uses, also drives the R828D
+  tuner in the RTL-SDR Blog V4, but that dongle has not been tried with Godwit.
+- **USB IDs.** The udev rule
+  ([`72-godwit-sdr.rules`](../os/meta-godwit/recipes-godwit/godwit-radio/files/72-godwit-sdr.rules))
+  lets the HMI's user open dongles that report `0bda:2832` or `0bda:2838`, as
+  RTL2832U dongles usually do. A dongle with another ID shows as not connected
+  until a line for it is added there.
+- **One at a time.** With more than one dongle plugged in, every app opens the
+  first one librtlsdr finds.
+
+AM is not available yet. The tuners stop at about 24 MHz, but some dongles can
+also feed the RTL2832U directly, without the tuner (direct sampling). The NESDR
+SMArt v5 is one of them: Nooelec's
+[datasheet](http://www.nooelec.com/datasheets/100700) gives it 0.1 to 25 MHz
+this way, through the same SMA input, with no modification, which covers the AM
+broadcast band. `godwit-radio` does not use direct sampling yet, so voice
+requests for AM are answered that the tuner only receives FM.
+
+#### Antenna
+
+The dongle's input is a 50 Ω SMA socket. Any FM antenna will do: a whip, or the
+vehicle's AM/FM antenna through an adapter from its plug (Motorola or Fakra) to
+SMA.
+
+- **Amplified antennas.** Most current factory and aftermarket masts are
+  amplified, for AM as well as FM, and expect 12 V, either up the centre
+  conductor (phantom power) or on a separate wire. The dongle cannot supply it:
+  the SMArt v5 has no bias tee, and those on other dongles, such as the RTL-SDR
+  Blog V4's, give about 4.5 V. Feed phantom power from a 12 V injector that
+  blocks the DC from the dongle.
+- **The other apps.** The dongle has one input, which Aircraft, Ships and
+  Weather Radio use too. An amplifier built for AM and FM may pass little else,
+  so through one they can hear less than the passive antennas their sections
+  describe. Some masts amplify the weather band (162 MHz) as well. Aircraft
+  needs an antenna for 1090 MHz either way.
+- **For AM, later.** An unamplified whip is made for a car radio's
+  high-impedance input. Into the dongle's 50 Ω input, a whip about 1 m long
+  delivers roughly 36 dB less signal at 530 kHz, and 26 dB less at 1700 kHz,
+  than into a car radio. That is an estimate from the whip's 10 to 20 pF
+  against a car radio's input of about 80 pF, not a measurement. An antenna
+  with its own AM amplifier makes up much of that. Few makers publish the AM
+  output's level or impedance, so try one with the dongle before relying on it.
+- **Too much signal.** The dongle has an 8-bit converter, and the tuner's
+  automatic gain, which `godwit-radio` uses, overloads about 10 dB sooner than
+  a fixed gain does
+  ([HB9AJG's 2013 measurements](https://wiki.kewl.org/_media/downloads:hb9ajg.pdf),
+  at 145 and 435 MHz). Near a strong transmitter, an amplified antenna or a
+  wideband TV/FM amplifier, such as an RV's, can push it over. Then stations
+  sound distorted and a scan finds stations on channels that are empty. Try a
+  passive antenna, or an attenuator in the line.
+- **Interference.** Keep the dongle and its cable away from the head unit and
+  the display, on a short USB extension if need be.
 
 ### How it is used
 
