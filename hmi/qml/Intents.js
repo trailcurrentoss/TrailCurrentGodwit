@@ -207,12 +207,15 @@ function splitName(rest, names) {
 }
 
 // ---------------------------------------------------------------- radio
-function inBand(band, f) {
-    return band === "FM" ? f >= 87.5 && f <= 108 : f >= 530 && f <= 1710;
+// fmBand: { lo, hi, step } in MHz, the channels the tuner goes to (Radio.band*)
+function inBand(band, f, fmBand) {
+    if (band !== "FM") return f >= 530 && f <= 1710;
+    var n = (f - fmBand.lo) / fmBand.step;
+    return f >= fmBand.lo - 1e-6 && f <= fmBand.hi + 1e-6 && Math.abs(n - Math.round(n)) < 1e-6;
 }
 
 // stations: [{b, f, n}] for call letters
-function radio(text, stations) {
+function radio(text, stations, fmBand) {
     var t = digits(text);
     var context = /\b(?:radio|station|fm|am|preset|tune|frequency)\b/i.test(t);
     var lead = /^(?:play|put on|listen to|switch to|change to|go to|tune to|tune in to|set it to)\s+\d/i.test(t);
@@ -223,9 +226,9 @@ function radio(text, stations) {
     if (fm && (context || lead)) {
         var f = parseFloat(fm[1]);
         // "101.9" heard without the point: AM stations are on multiples of 10
-        if (band !== "AM" && f > 108 && f % 10 !== 0 && inBand("FM", f / 10)) { band = "FM"; f = f / 10; }
+        if (band !== "AM" && f > 108 && f % 10 !== 0 && inBand("FM", f / 10, fmBand)) { band = "FM"; f = f / 10; }
         if (!band) band = f <= 108 ? "FM" : "AM";
-        if (inBand(band, f)) return { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) };
+        if (inBand(band, f, fmBand)) return { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) };
         return null;
     }
     // A station's name is whatever it broadcasts, so none of it is a pattern
@@ -269,7 +272,7 @@ function muting(s) {
 
 // ---------------------------------------------------------------- match
 // names: the contacts' names, to split "Text Maya I'm late"
-function match(text, names, stations) {
+function match(text, names, stations, fmBand) {
     var s = clean(text), m;
     if (!s) return null;
 
@@ -278,7 +281,7 @@ function match(text, names, stations) {
 
     // Radio first, so "go to 101.9" tunes rather than searches; a call or a
     // text that mentions a station is still a call or a text
-    var r = /^(?:text|message|tell|send|write|call|phone|dial|ring|give)\b/i.test(s) ? null : radio(s, stations);
+    var r = /^(?:text|message|tell|send|write|call|phone|dial|ring|give)\b/i.test(s) ? null : radio(s, stations, fmBand);
     if (r) return r;
 
     if (/^(?:cancel|stop|end|quit|exit|clear|turn off)\s+(?:the\s+|my\s+)?(?:route|navigation|navigating|directions|guidance|trip)$/i.test(s)
@@ -331,7 +334,7 @@ function match(text, names, stations) {
 }
 
 // The language model's answer as a command, or null when it is not one
-function fromModel(cmd, stations) {
+function fromModel(cmd, stations, fmBand) {
     if (!cmd || typeof cmd.action !== "string") return null;
     var str = function (v) { return typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : ""; };
     switch (cmd.action) {
@@ -355,9 +358,9 @@ function fromModel(cmd, stations) {
         var f = parseFloat(cmd.frequency), band = str(cmd.band).toUpperCase();
         if (!isNaN(f)) {
             if (band !== "FM" && band !== "AM") band = f <= 108 ? "FM" : "AM";
-            return inBand(band, f) ? { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) } : null;
+            return inBand(band, f, fmBand) ? { action: "radio", band: band, freq: band === "FM" ? Math.round(f * 10) / 10 : Math.round(f) } : null;
         }
-        if (str(cmd.station)) return radio("radio " + str(cmd.station), stations) || null;
+        if (str(cmd.station)) return radio("radio " + str(cmd.station), stations, fmBand) || null;
         return { action: "radio" };
     }
     }

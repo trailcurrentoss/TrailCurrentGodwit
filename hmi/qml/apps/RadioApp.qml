@@ -11,9 +11,9 @@ AppPage {
     readonly property real f: fm ? rad.fm : rad.am
     readonly property var sg: Hmi.sig()
     readonly property color sc: Ring.sigCol(sg.sig)
-    readonly property real lo: fm ? 87.9 : 530
-    readonly property real step: fm ? 0.2 : 10
-    readonly property int ticks: fm ? 101 : 118
+    readonly property real lo: fm ? Radio.bandLo : 530
+    readonly property real step: fm ? Radio.bandStep : 10
+    readonly property int ticks: fm ? Math.round((Radio.bandHi - Radio.bandLo) / Radio.bandStep) + 1 : 118
     function fmtF(b, x) { return b === "FM" ? x.toFixed(1) : String(x); }
 
     Column {

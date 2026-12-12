@@ -21,6 +21,7 @@
 //         station <hz> <snr dB>
 //         scandone
 
+#include "fmband.h"
 #include "fmreceiver.h"
 #include "samplewatch.h"
 
@@ -43,11 +44,6 @@
 #include <unistd.h>
 
 namespace {
-
-// The North American FM band's channels
-constexpr int kBandLo = 87900000;
-constexpr int kBandHi = 107900000;
-constexpr int kBandStep = 200000;
 
 // Ignored after a retune: samples in the USB queue from the old frequency,
 // then the tuner's settling. The queue is 6 buffers of 16 KB, about 43 ms.
@@ -174,7 +170,7 @@ public:
         m_mode = Mode::Scan;
         m_start = m_hz;
         m_s.silent = true;
-        tune(kBandLo);
+        tune(fm::kBandLoHz);
     }
 
     // Called about 20 times a second
@@ -216,11 +212,11 @@ public:
         if (m_mode == Mode::Scan) {
             if (station)
                 line("station %d %.1f", m_hz, double(q.snrDb));
-            if (m_hz >= kBandHi) {
+            if (m_hz >= fm::kBandHiHz) {
                 line("scandone");
                 listen(m_start);
             } else {
-                tune(m_hz + kBandStep);
+                tune(m_hz + fm::kBandStepHz);
             }
             return;
         }
@@ -252,19 +248,19 @@ private:
 
     int next(int hz) const
     {
-        hz += m_dir * kBandStep;
-        if (hz > kBandHi)
-            return kBandLo;
-        if (hz < kBandLo)
-            return kBandHi;
+        hz += m_dir * fm::kBandStepHz;
+        if (hz > fm::kBandHiHz)
+            return fm::kBandLoHz;
+        if (hz < fm::kBandLoHz)
+            return fm::kBandHiHz;
         return hz;
     }
     void step() { tune(next(m_hz)); }
 
     Shared &m_s;
     Mode m_mode = Mode::Listen;
-    int m_hz = kBandLo;
-    int m_start = kBandLo;
+    int m_hz = fm::kBandLoHz;
+    int m_start = fm::kBandLoHz;
     int m_dir = 1;
     int m_ticks = 0;
     bool m_settling = false;
@@ -276,7 +272,7 @@ private:
 
 int main(int argc, char **argv)
 {
-    int hz = kBandLo;
+    int hz = fm::kBandLoHz;
     int gainTenths = -1;    // the tuner's automatic gain
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--freq"))
@@ -285,10 +281,10 @@ int main(int argc, char **argv)
             gainTenths = atoi(argv[i + 1]);
     }
 
-    // FM broadcast and nothing else, however it was started: the tune command
-    // below holds to the same band
-    if (hz < kBandLo || hz > kBandHi)
-        hz = kBandLo;
+    // A channel of the FM band and nothing else, however it was started: the
+    // tune command below holds to the same channels
+    if (!fm::onChannel(hz))
+        hz = fm::kBandLoHz;
 
     signal(SIGPIPE, SIG_IGN);
     // A short pipe, so tuning is heard promptly: about 70 ms
@@ -338,7 +334,7 @@ int main(int argc, char **argv)
                 const std::string cmd = pending.substr(0, nl);
                 pending.erase(0, nl + 1);
                 int value = 0;
-                if (sscanf(cmd.c_str(), "tune %d", &value) == 1 && value >= kBandLo && value <= kBandHi)
+                if (sscanf(cmd.c_str(), "tune %d", &value) == 1 && fm::onChannel(value))
                     tuner.listen(value);
                 else if (sscanf(cmd.c_str(), "seek %d", &value) == 1)
                     tuner.seek(value);

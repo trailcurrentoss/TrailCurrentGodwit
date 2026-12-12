@@ -10,9 +10,11 @@ LIC_FILES_CHKSUM = "file://${UNPACKDIR}/LICENSE;md5=0c3de729fcec549a24b64cc2c1a6
                     file://assets/fonts/LICENSE-inter.txt;md5=082d8cc7db39783f598b7eda8c911f9d \
                     file://assets/licenses/Apache-2.0.txt;md5=9c906197621ff6c11095fe41415ecad6"
 
-# The app lives in this repository, beside os/
+# The app lives in this repository, beside os/. fmband.h is the FM band, shared
+# with godwit-radio: radio.h includes it from ../radio.
 FILESEXTRAPATHS:prepend := "${GODWIT_TOPDIR}:"
 SRC_URI = "file://hmi \
+           file://radio/src/fmband.h \
            file://LICENSE \
            file://godwit-hmi.service \
            file://godwit-kms.json \

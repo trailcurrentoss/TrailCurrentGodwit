@@ -65,7 +65,7 @@ Radio::Radio(QObject *parent)
 
     const QVariantMap saved = loadSettings(QStringLiteral("radio"));
     const int hz = saved.value(QStringLiteral("hz")).toInt();
-    if (hz > 0)
+    if (fm::onChannel(hz))
         m_hz = hz;
     m_presets = saved.value(QStringLiteral("presets")).toList();
     while (m_presets.size() < kPresets)
@@ -124,7 +124,7 @@ void Radio::setActive(bool active)
 void Radio::setFrequency(double mhz)
 {
     const int hz = hzOf(mhz);
-    if (!m_available || hz == m_hz)
+    if (!m_available || hz == m_hz || !fm::onChannel(hz))
         return;
     m_hz = hz;
     // Takes over from a seek or a scan in progress
