@@ -17,33 +17,49 @@ double db(double ratio)
 }
 
 // The level of a tone sent in both channels with no pilot, in channel 0
-double monoLevel(double hz)
+double monoLevel(double hz, double tau = fm::kDeemphasis75us)
 {
     Broadcast b;
     b.seconds = 2;
     b.stereo = false;
     b.rds = false;
     b.left = b.right = hz;
-    fm::Receiver rx;
+    fm::Receiver rx(tau);
     std::vector<int16_t> pcm;
     run(rx, transmit(b, {}), pcm);
     return toneLevel(pcm, 0, hz, fm::kAudioRate);
 }
 
-void deemphasis()
+void deemphasis(double tau)
 {
-    // Tones sent with no pre-emphasis should come out following the 75 us
-    // curve, 1 / sqrt(1 + (2 pi f tau)^2), relative to 1 kHz. Today the
-    // one-pole filter at 57 kHz falls too slowly near the top of the band
-    auto curveDb = [](double hz) { return -10 * std::log10(1 + std::pow(2 * kPi * hz * 75e-6, 2)); };
-    const double ref = monoLevel(1000);
+    // Tones sent with no pre-emphasis should come out following the curve,
+    // 1 / sqrt(1 + (2 pi f tau)^2), relative to 1 kHz
+    auto curveDb = [tau](double hz) { return -10 * std::log10(1 + std::pow(2 * kPi * hz * tau, 2)); };
+    const double ref = monoLevel(1000, tau);
     for (const double hz : { 100.0, 2000.0, 5000.0, 10000.0, 13000.0, 15000.0 }) {
-        const double err = db(monoLevel(hz) / ref) - (curveDb(hz) - curveDb(1000));
-        const double limit = hz <= 5000 ? 0.15 : 1.2;
+        const double err = db(monoLevel(hz, tau) / ref) - (curveDb(hz) - curveDb(1000));
+        const double limit = 0.1;
         char name[96];
-        std::snprintf(name, sizeof name, "de-emphasis at %.0f Hz: %+.2f dB from the 75 us curve (limit %.2f)", hz, err,
-                      limit);
+        std::snprintf(name, sizeof name, "de-emphasis at %.0f Hz: %+.3f dB from the %.0f us curve (limit %.2f)", hz, err,
+                      tau * 1e6, limit);
         check(std::abs(err) < limit, name);
+    }
+}
+
+void deemphasisFit()
+{
+    // The filter itself, apart from the rest of the receiver: within a few
+    // hundredths of a dB of the curve across the audio band, for either time
+    // constant
+    for (const double tau : { fm::kDeemphasis75us, fm::kDeemphasis50us }) {
+        const fm::Deemphasis d = fm::Deemphasis::fit(tau, fm::kAudioRate);
+        double worst = 0;
+        for (double hz = 20; hz <= 15000; hz += 10)
+            worst = std::max(worst, std::abs(d.errorDb(tau, fm::kAudioRate, hz)));
+        char name[96];
+        std::snprintf(name, sizeof name, "%.0f us filter: within %.3f dB of the curve to 15 kHz (limit 0.05)",
+                      tau * 1e6, worst);
+        check(worst < 0.05, name);
     }
 }
 
@@ -129,7 +145,9 @@ int main()
 {
     // 0x3AAB is KQED under the RBDS call sign rule
     const auto bits = rdsBits(0x3AAB, "TEST FM ", "Now playing a test tone\r", 5);
-    deemphasis();
+    deemphasisFit();
+    deemphasis(fm::kDeemphasis75us);
+    deemphasis(fm::kDeemphasis50us);
     separation();
     pilotRejection();
     monoRds(bits);

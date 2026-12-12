@@ -91,7 +91,9 @@ SMA.
 The band plan and de-emphasis are North America's (87.9 to 107.9 MHz in 200 kHz
 steps, 75 µs), as are the call signs and programme types read from RDS. The band
 is defined once, in `src/fmband.h`, which the HMI uses too: its dial, tuning knob
-and voice assistant offer only the channels `godwit-radio` tunes.
+and voice assistant offer only the channels `godwit-radio` tunes. The receiver
+takes the de-emphasis time constant as a parameter, so 50 µs can follow with a
+country setting; only 75 µs is used.
 
 ### How it works
 

@@ -24,6 +24,23 @@ constexpr int kRdsRate = kMpxRate / 24;
 // The tuner sits this far below the station, clear of its DC spike
 constexpr int kOffsetHz = kIqRate / 4;
 
+// De-emphasis time constants: 75 us in the Americas and South Korea, 50 us
+// elsewhere. Only 75 us is in use.
+constexpr double kDeemphasis75us = 75e-6;
+constexpr double kDeemphasis50us = 50e-6;
+
+// The de-emphasis filter: one pole and one zero at the audio rate, fitted to
+// the analog curve 1 / sqrt(1 + (2 pi f tau)^2) across the audio band.
+// y = a y' + g (x - b x')
+struct Deemphasis
+{
+    float a = 0, b = 0, g = 1;
+
+    static Deemphasis fit(double tauSeconds, double rateHz);
+    // How far its gain at hz is from the analog curve's, in dB
+    double errorDb(double tauSeconds, double rateHz, double hz) const;
+};
+
 class Fir
 {
 public:
@@ -111,7 +128,8 @@ struct Quality
 class Receiver
 {
 public:
-    Receiver();
+    // tauSeconds: the de-emphasis time constant
+    explicit Receiver(double tauSeconds = kDeemphasis75us);
 
     // After a retune: forget the old station and ignore this many samples,
     // which were already on their way when the tuner moved
@@ -159,7 +177,8 @@ private:
     // Audio
     Fir m_sum, m_diff;
     int m_decAudio = 0;
-    float m_deL = 0, m_deR = 0;
+    Deemphasis m_de;
+    float m_deL = 0, m_deR = 0, m_deInL = 0, m_deInR = 0;
     float m_dcInL = 0, m_dcInR = 0, m_dcOutL = 0, m_dcOutR = 0;
     float m_blendNow = 0, m_gainNow = 0, m_gainTarget = 0;
     bool m_silent = false;
