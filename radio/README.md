@@ -307,7 +307,8 @@ tests need only a compiler. One test synthesises a complete FM broadcast, with
 stereo, pilot and RDS, and checks what the receiver makes of it. A second measures
 the receiver's response from the same kind of broadcast: the de-emphasis curve,
 stereo separation with the pilot a little off frequency, how far the pilot is kept
-out of the audio, and RDS from a mono station. Two more check the ADS-B and AIS
+out of the audio, and RDS from a mono station. A third checks RDS's character set,
+and sends accented names and text through the same broadcast. Two more check the ADS-B and AIS
 decoders against published messages, then transmit those in I/Q at every phase of
 a bit, in noise. Another transmits Weather Radio on all seven channels and checks
 the station table. The last drives the FM gain loop with synthetic converter

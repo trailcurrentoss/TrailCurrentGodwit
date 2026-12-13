@@ -64,9 +64,39 @@ int blockIndex(uint32_t syn)
     }
 }
 
+// A character as sent, kept as RDS codes it until the whole name or text is
+// in; anything that is not a character is a space
 char rdsChar(unsigned c)
 {
-    return c >= 0x20 && c < 0x7F ? char(c) : ' ';
+    return c >= 0x20 && c != 0x7F && c != 0xFF ? char(c) : ' ';
+}
+
+// The top half of RDS's character set, as ETSI TS 101 756 V1.6.1 Annex C lists it
+// (identical, it says, to IEC 62106's basic RDS set). It was laid out by the EBU
+// before Unicode and follows no other code page. FF is unassigned.
+constexpr uint16_t kRdsHigh[128] = {
+    0x00E1, 0x00E0, 0x00E9, 0x00E8, 0x00ED, 0x00EC, 0x00F3, 0x00F2, 0x00FA, 0x00F9, 0x00D1, 0x00C7, 0x015E, 0x00DF, 0x00A1, 0x0132,
+    0x00E2, 0x00E4, 0x00EA, 0x00EB, 0x00EE, 0x00EF, 0x00F4, 0x00F6, 0x00FB, 0x00FC, 0x00F1, 0x00E7, 0x015F, 0x011F, 0x0131, 0x0133,
+    0x00AA, 0x03B1, 0x00A9, 0x2030, 0x011E, 0x011B, 0x0148, 0x0151, 0x03C0, 0x20AC, 0x00A3, 0x0024, 0x2190, 0x2191, 0x2192, 0x2193,
+    0x00BA, 0x00B9, 0x00B2, 0x00B3, 0x00B1, 0x0130, 0x0144, 0x0171, 0x00B5, 0x00BF, 0x00F7, 0x00B0, 0x00BC, 0x00BD, 0x00BE, 0x00A7,
+    0x00C1, 0x00C0, 0x00C9, 0x00C8, 0x00CD, 0x00CC, 0x00D3, 0x00D2, 0x00DA, 0x00D9, 0x0158, 0x010C, 0x0160, 0x017D, 0x00D0, 0x013F,
+    0x00C2, 0x00C4, 0x00CA, 0x00CB, 0x00CE, 0x00CF, 0x00D4, 0x00D6, 0x00DB, 0x00DC, 0x0159, 0x010D, 0x0161, 0x017E, 0x0111, 0x0140,
+    0x00C3, 0x00C5, 0x00C6, 0x0152, 0x0177, 0x00DD, 0x00D5, 0x00D8, 0x00DE, 0x014A, 0x0154, 0x0106, 0x015A, 0x0179, 0x0166, 0x00F0,
+    0x00E3, 0x00E5, 0x00E6, 0x0153, 0x0175, 0x00FD, 0x00F5, 0x00F8, 0x00FE, 0x014B, 0x0155, 0x0107, 0x015B, 0x017A, 0x0167, 0x0020,
+};
+
+void appendUtf8(std::string &out, unsigned cp)
+{
+    if (cp < 0x80) {
+        out += char(cp);
+    } else if (cp < 0x800) {
+        out += char(0xC0 | (cp >> 6));
+        out += char(0x80 | (cp & 0x3F));
+    } else {
+        out += char(0xE0 | (cp >> 12));
+        out += char(0x80 | ((cp >> 6) & 0x3F));
+        out += char(0x80 | (cp & 0x3F));
+    }
 }
 
 std::string trimmed(const char *s, int n)
@@ -80,6 +110,33 @@ std::string trimmed(const char *s, int n)
 }
 
 } // namespace
+
+std::string rdsToUtf8(const std::string &bytes)
+{
+    std::string out;
+    out.reserve(bytes.size() * 2);
+    for (const char ch : bytes) {
+        const auto c = static_cast<unsigned char>(ch);
+        unsigned cp;
+        if (c < 0x20 || c == 0x7F)
+            cp = ' ';
+        else if (c >= 0x80)
+            cp = kRdsHigh[c - 0x80];
+        // Where RDS differs from ASCII
+        else if (c == 0x24)
+            cp = 0x00A4;
+        else if (c == 0x5E)
+            cp = 0x2015;
+        else if (c == 0x60)
+            cp = 0x2551;
+        else if (c == 0x7E)
+            cp = 0x00AF;
+        else
+            cp = c;
+        appendUtf8(out, cp);
+    }
+    return out;
+}
 
 // ---------------------------------------------------------------- Fir
 
@@ -233,7 +290,7 @@ void Rds::group()
         // A whole name at a time: stations that scroll text through it would
         // otherwise show a mix of the old and the new
         if (m_psSeen == 0xF) {
-            m_ps = trimmed(m_psBuf, 8);
+            m_ps = rdsToUtf8(trimmed(m_psBuf, 8));
             m_psSeen = 0;
         }
     }
@@ -292,7 +349,7 @@ void Rds::publishText(int length)
         if (!((m_textSeen >> k) & 1))
             return;
     if (length > 0)
-        m_text = trimmed(m_textBuf, length);
+        m_text = rdsToUtf8(trimmed(m_textBuf, length));
 }
 
 std::string Rds::callSign() const
