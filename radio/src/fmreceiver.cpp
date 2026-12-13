@@ -30,6 +30,10 @@ constexpr float kPilotOn = 0.018f;
 constexpr float kPilotOff = 0.010f;
 // Follows the lock detector over about 50 ms
 const float kLockCoef = 1.0f / (kMpxRate * 0.05f);
+// The stereo blend moves a little every audio sample, halving the distance to
+// where it is heading every 80 ms block, as it did when it moved once a block.
+// Moving once a block was a step in the level of L-R, heard as a click
+const float kBlendCoef = float(1 - std::pow(0.5, 1.0 / (kAudioRate * 80 / 1000)));
 
 // RDS block check: the generator polynomial and each block's offset word
 constexpr uint32_t kRdsPoly = 0x5B9;
@@ -427,7 +431,7 @@ void Receiver::retune(int discardIqSamples)
     m_lockI = m_lockQ = 0;
     m_deL = m_deR = 0;
     m_dcInL = m_dcInR = m_dcOutL = m_dcOutR = 0;
-    m_blendNow = 0;
+    m_blendNow = m_blendTarget = 0;
     m_gainNow = 0;
     m_gainTarget = 0;
 }
@@ -479,6 +483,7 @@ void Receiver::process(const uint8_t *iq, size_t bytes, std::vector<int16_t> &pc
         if (m_decAudio != 0)
             continue;
         const float s = m_sum.output();
+        m_blendNow += (m_blendTarget - m_blendNow) * kBlendCoef;
         const float d = m_diff.output() * m_blendNow;
         float l = s + d, r = s - d;
 
@@ -590,8 +595,7 @@ void Receiver::endBlock()
     // As the signal weakens: blend to mono, which is far less noisy, then fade.
     // A real station's own wide peaks ripple the envelope too, so even a strong
     // one reads under 20 dB; these thresholds are set from those.
-    const float blend = m_quality.pilot ? std::clamp((m_quality.snrDb - 10.f) / 6.f, 0.f, 1.f) : 0.f;
-    m_blendNow += (blend - m_blendNow) * 0.5f;
+    m_blendTarget = m_quality.pilot ? std::clamp((m_quality.snrDb - 10.f) / 6.f, 0.f, 1.f) : 0.f;
     m_quality.blend = m_blendNow;
     m_gainTarget = std::clamp((m_quality.snrDb - 6.f) / 6.f, 0.03f, 1.f);
 
