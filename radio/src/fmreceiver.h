@@ -44,6 +44,11 @@ private:
     std::vector<float> m_buf;
 };
 
+// The call sign a North American PI code encodes, or empty when it encodes none.
+// Many U.S. stations' PI codes don't follow their call letters (NRSC-G300-C
+// 5.1), so this is a guess to fall back on, not a station's name.
+std::string callSignFromPi(uint16_t pi);
+
 // Decodes RDS (RBDS in North America) from the 57 kHz subcarrier moved to baseband
 class Rds
 {
