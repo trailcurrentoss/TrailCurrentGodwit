@@ -85,10 +85,10 @@ void separation()
 {
     // Stations may run their pilot up to 2 Hz off 19 kHz. The subcarrier's
     // phase comes from the pilot, so any error in following it costs
-    // separation: the limit holds with the pilot off frequency too
-    const double limit = 30;
+    // separation: the limits hold with the pilot off frequency too
     for (const double hz : { 1000.0, 5000.0, 10000.0, 14000.0 })
         for (const double offset : { 0.0, 2.0, -2.0 }) {
+            const double limit = hz < 2000 ? 60 : 50;
             const double sep = separationDb(hz, 19000 + offset);
             char name[96];
             std::snprintf(name, sizeof name, "stereo separation at %.0f Hz, pilot %+.0f Hz off: %.1f dB, over %.0f", hz,

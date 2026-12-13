@@ -16,6 +16,11 @@ constexpr float kTwoPi = float(2 * kPi);
 constexpr int kBlock = kMpxRate * 80 / 1000;
 // Multiplex scale: 75 kHz of deviation is 1.0
 const float kDiscGain = float(kMpxRate / (2 * kPi * 75000.0));
+// Taking frequency as the phase step between samples averages it over one
+// sample, which scales a tone at f by sinc(f / rate): 0.955 at 38 kHz, while
+// L+R loses almost nothing. Unless L-R is lifted back to match, the two no
+// longer cancel and separation stops near 33 dB
+const float kDiffGain = float((kPi * 38000.0 / kMpxRate) / std::sin(kPi * 38000.0 / kMpxRate));
 // Pilot PLL: per sample, with a bandwidth of about 15 Hz
 const float kPllOmega = float(2 * kPi * 15.0 / kMpxRate);
 const float kPllAlpha = 2 * 0.707f * kPllOmega;
@@ -597,7 +602,7 @@ void Receiver::mpxSample(float zi, float zq)
     const float s3 = s2 * cs + c2 * sn, c3 = c2 * cs - s2 * sn;
 
     m_sum.push(mpx);
-    m_diff.push(mpx * 2 * s2);
+    m_diff.push(mpx * (2 * kDiffGain) * s2);
     m_rdsI.push(mpx * 2 * c3);
     m_rdsQ.push(mpx * -2 * s3);
 
