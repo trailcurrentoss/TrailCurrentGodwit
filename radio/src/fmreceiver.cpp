@@ -14,8 +14,6 @@ constexpr float kTwoPi = float(2 * kPi);
 
 // Quality is measured over this many multiplex samples: 80 ms
 constexpr int kBlock = kMpxRate * 80 / 1000;
-// North American de-emphasis
-constexpr float kDeemphSeconds = 75e-6f;
 // Multiplex scale: 75 kHz of deviation is 1.0
 const float kDiscGain = float(kMpxRate / (2 * kPi * 75000.0));
 // Pilot PLL: per sample, with a bandwidth of about 15 Hz
@@ -395,7 +393,47 @@ std::string callSignFromPi(uint16_t pi)
 
 // ---------------------------------------------------------------- Receiver
 
-Receiver::Receiver()
+Deemphasis Deemphasis::fit(double tauSeconds, double rateHz)
+{
+    // The pole is the analog one, sampled. Alone it falls too slowly near the
+    // top of the band, about 1 dB short at 15 kHz, so a zero is placed where
+    // it best evens out the error from 20 Hz to 15 kHz
+    Deemphasis d;
+    d.a = float(std::exp(-1 / (rateHz * tauSeconds)));
+    auto worst = [&](double b) {
+        Deemphasis t = d;
+        t.b = float(b);
+        t.g = (1 - t.a) / (1 - t.b);
+        double w = 0;
+        for (double hz = 20; hz <= 15000; hz += 100)
+            w = std::max(w, std::abs(t.errorDb(tauSeconds, rateHz, hz)));
+        return w;
+    };
+    double lo = -0.9, hi = 0.9;
+    for (int i = 0; i < 60; ++i) {
+        const double m1 = lo + (hi - lo) * 0.382, m2 = lo + (hi - lo) * 0.618;
+        if (worst(m1) < worst(m2))
+            hi = m2;
+        else
+            lo = m1;
+    }
+    d.b = float((lo + hi) / 2);
+    d.g = (1 - d.a) / (1 - d.b);
+    return d;
+}
+
+double Deemphasis::errorDb(double tauSeconds, double rateHz, double hz) const
+{
+    const double w = 2 * kPi * hz / rateHz;
+    // |1 - b e^-jw|^2 / |1 - a e^-jw|^2
+    const double num = 1 - 2 * b * std::cos(w) + double(b) * b;
+    const double den = 1 - 2 * a * std::cos(w) + double(a) * a;
+    const double digital = 10 * std::log10(double(g) * g * num / den);
+    const double analog = -10 * std::log10(1 + std::pow(2 * kPi * hz * tauSeconds, 2));
+    return digital - analog;
+}
+
+Receiver::Receiver(double tauSeconds)
     // Nearest neighbour 200 kHz away folds to 28 kHz at 228 kHz, so the stopband
     // has to start by 128 kHz
     : m_chanI(135, 114000, kIqRate)
@@ -403,6 +441,7 @@ Receiver::Receiver()
     // Flat to 15 kHz, and well down by the 19 kHz pilot
     , m_sum(189, 17000, kMpxRate)
     , m_diff(189, 17000, kMpxRate)
+    , m_de(Deemphasis::fit(tauSeconds, kAudioRate))
     , m_rdsI(161, 2600, kMpxRate)
     , m_rdsQ(161, 2600, kMpxRate)
 {
@@ -429,7 +468,7 @@ void Receiver::retune(int discardIqSamples)
     m_theta = 0;
     m_freq = 0;
     m_lockI = m_lockQ = 0;
-    m_deL = m_deR = 0;
+    m_deL = m_deR = m_deInL = m_deInR = 0;
     m_dcInL = m_dcInR = m_dcOutL = m_dcOutR = 0;
     m_blendNow = m_blendTarget = 0;
     m_gainNow = 0;
@@ -488,9 +527,10 @@ void Receiver::process(const uint8_t *iq, size_t bytes, std::vector<int16_t> &pc
         float l = s + d, r = s - d;
 
         // De-emphasis
-        static const float a = std::exp(-1.0f / (kAudioRate * kDeemphSeconds));
-        m_deL = a * m_deL + (1 - a) * l;
-        m_deR = a * m_deR + (1 - a) * r;
+        m_deL = m_de.a * m_deL + m_de.g * (l - m_de.b * m_deInL);
+        m_deR = m_de.a * m_deR + m_de.g * (r - m_de.b * m_deInR);
+        m_deInL = l;
+        m_deInR = r;
 
         // Any frequency error between tuner and station comes out as DC
         const float outL = m_deL - m_dcInL + 0.999f * m_dcOutL;
