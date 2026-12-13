@@ -144,6 +144,23 @@ struct Quality
     float mpxRms = 0;   // modulation; 1 is full deviation
     bool pilot = false;
     float blend = 0;    // 0 mono .. 1 full stereo
+
+    // For the quality line, each over the last block. Physical units only, so
+    // a change of rate leaves them as they are.
+    // Noise: the multiplex's RMS between 100 and 112 kHz, above everything a
+    // station sends, in dB relative to 75 kHz deviation (NXP's USN)
+    float usnDb = -100;
+    // Multipath: the envelope's ripple, as a percentage of its mean (NXP's WAM)
+    float wamPct = 0;
+    // Positive when the station is above the frequency tuned
+    float offsetKhz = 0;
+    // Peak deviation
+    float devKhz = 0;
+    // The power 130 to 200 kHz below and above the station, before the channel
+    // filter, in dB relative to the channel: where an IBOC station's digital
+    // sidebands are, and where a neighbour 200 kHz away reaches in. Nothing
+    // is decoded.
+    float sblDbc = -100, sbuDbc = -100;
 };
 
 class Receiver
@@ -185,6 +202,19 @@ private:
 
     // Signal measurement
     double m_sumMag = 0, m_sumPow = 0, m_sumMpx = 0, m_sumMpx2 = 0;
+    float m_mpxMax = 0, m_mpxMin = 0;
+    // The noise band: the multiplex moved down by 106 kHz, low-passed to
+    // +-6 kHz, taken every 8th sample
+    Fir m_usnI, m_usnQ;
+    int m_usnPhase = 0, m_decUsn = 0;
+    double m_sumUsn = 0;
+    int m_usnN = 0;
+    // The sideband bands: the I/Q moved by 165 kHz each way, low-passed to
+    // +-35 kHz, taken now and then (their power is all that's wanted)
+    Fir m_sblI, m_sblQ, m_sbuI, m_sbuQ;
+    int m_sbPhase = 0, m_decSb = 0;
+    double m_sumSbl = 0, m_sumSbu = 0;
+    int m_sbN = 0;
     int m_blockN = 0;
     int m_measured = 0;
     int m_hold = 0;         // multiplex samples still to leave out

@@ -35,10 +35,23 @@ struct Drive
         bytes += n;
     }
 
+    // Another run's count, so one count can feed more than one reader
+    void add(const Drive &other)
+    {
+        bytes += other.bytes;
+        clipped += other.clipped;
+        sumSq += other.sumSq;
+    }
+
     double clipFraction() const { return bytes ? double(clipped) / double(bytes) : 0.0; }
 
     // 0 dBFS is every byte at full scale
     double rmsDbfs() const { return bytes && sumSq > 0 ? 10 * std::log10(sumSq / double(bytes)) : -100.0; }
+
+    // The quality line's level: rmsDbfs() less the tuner's gain, so that one
+    // station can be compared with another; as it is when the gain is not
+    // known (gainTenths < 0)
+    double levelDb(int gainTenths) const { return rmsDbfs() - (gainTenths >= 0 ? gainTenths / 10.0 : 0.0); }
 };
 
 class GainControl

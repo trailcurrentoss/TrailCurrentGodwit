@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <random>
 #include <string>
 #include <vector>
@@ -78,6 +79,18 @@ struct Broadcast
     // the RDS symbol rate (a sixteenth of it) are all locked to. Stations may
     // be up to 2 Hz off
     double pilotHz = 19000;
+    // How far the station is above the frequency tuned
+    double offsetHz = 0;
+    // The carrier's amplitude, 1 being the converter's full scale, and each
+    // tone's, 1 being full deviation before the 0.9 share the audio gets
+    double carrier = 0.4;
+    double tone = 0.8;
+    // An SCA subcarrier at this frequency, 0 for none: 10% injection, a 1 kHz
+    // tone at 6 kHz deviation, as subsidiary services are sent
+    double scaHz = 0;
+    // Anything else on the air, added to each I/Q sample (as -1..1, the
+    // station at +fs/4) before the converter: an echo, a neighbour
+    std::function<void(size_t k, double &i, double &q)> extra;
 };
 
 std::vector<uint8_t> transmit(const Broadcast &b, const std::vector<int> &bits)
@@ -95,8 +108,8 @@ std::vector<uint8_t> transmit(const Broadcast &b, const std::vector<int> &bits)
     for (size_t k = 0; k < n; ++k) {
         const double t = double(k) / rate;
         const double w = 2 * kPi * b.pilotHz * t;
-        const double l = b.left > 0 ? 0.8 * std::sin(2 * kPi * b.left * t) : 0;
-        const double r = b.right > 0 ? 0.8 * std::sin(2 * kPi * b.right * t) : 0;
+        const double l = b.left > 0 ? b.tone * std::sin(2 * kPi * b.left * t) : 0;
+        const double r = b.right > 0 ? b.tone * std::sin(2 * kPi * b.right * t) : 0;
         double mpx = 0.9 * (l + r) / 2;
         if (b.stereo) {
             mpx += 0.09 * std::sin(w);
@@ -115,11 +128,15 @@ std::vector<uint8_t> transmit(const Broadcast &b, const std::vector<int> &bits)
             // In quadrature with the pilot's third harmonic
             mpx += 0.04 * half * std::cos(3 * w);
         }
+        if (b.scaHz > 0)
+            mpx += 0.1 * std::sin(2 * kPi * b.scaHz * t + 6 * std::sin(2 * kPi * 1000 * t));
         phase += 2 * kPi * 75000.0 * mpx / rate;
         // The station sits at +fs/4 from the tuner
-        const double carrier = 2 * kPi * fm::kOffsetHz * t + phase;
-        const double i = 0.4 * std::cos(carrier) + b.noise * gauss(rng);
-        const double q = 0.4 * std::sin(carrier) + b.noise * gauss(rng);
+        const double carrier = 2 * kPi * (fm::kOffsetHz + b.offsetHz) * t + phase;
+        double i = b.carrier * std::cos(carrier) + b.noise * gauss(rng);
+        double q = b.carrier * std::sin(carrier) + b.noise * gauss(rng);
+        if (b.extra)
+            b.extra(k, i, q);
         iq[k * 2] = uint8_t(std::lround(std::clamp(i * 127.5 + 127.5, 0.0, 255.0)));
         iq[k * 2 + 1] = uint8_t(std::lround(std::clamp(q * 127.5 + 127.5, 0.0, 255.0)));
     }
