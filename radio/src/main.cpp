@@ -13,10 +13,17 @@
 //         error no-tuner    no dongle, or no permission to open it
 //         tuned <hz>        now on this frequency; everything below is reset
 //         status <snr dB> <rms> <pilot> <stereo 0..1>
-//         call <KXYZ>       from RDS: the call sign, the name the station sends,
-//         ps <name>           the kind of programme, and what is on
-//         pty <n>
-//         rt <text>
+//         pi <hex>          from RDS: the station's PI code, which tells one
+//                             station from another
+//         call <KXYZ>       the call sign its PI encodes, if any: a guess, as
+//                             many U.S. PI codes don't follow the call letters
+//         name <name>       its PS, once that has held still for 15 s
+//         scrolling         the station has been seen changing its PS, so it
+//                             will send no name
+//         ps <text>         the PS as last received, which may be a frame of
+//                             scrolling text: never shown as the name
+//         pty <n>           the kind of programme
+//         rt <text>         what is on
 //         seekdone <hz>     landed; the same frequency when the band is empty
 //         station <hz> <snr dB>
 //         scandone
@@ -166,6 +173,9 @@ public:
         m_ps.clear();
         m_rt.clear();
         m_call.clear();
+        m_name.clear();
+        m_pi = 0;
+        m_changing = false;
         m_pty = -1;
         line("tuned %d", hz);
     }
@@ -199,8 +209,10 @@ public:
     {
         fm::Quality q;
         int measured;
-        std::string ps, rt, call;
+        std::string ps, rt, call, name;
         int pty;
+        unsigned pi;
+        bool changing;
         {
             std::lock_guard<std::mutex> hold(m_s.lock);
             if (m_s.seen != m_s.retune.load())
@@ -210,6 +222,9 @@ public:
             ps = m_s.rx.rds().ps();
             rt = m_s.rx.rds().text();
             call = m_s.rx.rds().callSign();
+            name = m_s.rx.rds().name();
+            changing = m_s.rx.rds().changingPs();
+            pi = m_s.rx.rds().pi();
             pty = m_s.rx.rds().pty();
         }
         if (measured == 0)
@@ -246,9 +261,25 @@ public:
             m_ticks = 0;
             line("status %.1f %.3f %d %.2f", double(q.snrDb), double(q.mpxRms), q.pilot ? 1 : 0, double(q.blend));
         }
+        // The PI first: the lines after it are about that station
+        if (pi != m_pi) {
+            m_pi = pi;
+            // Another station on this frequency: it has not been seen changing yet
+            m_changing = false;
+            m_name.clear();
+            line("pi %04X", pi);
+        }
         if (call != m_call) {
             m_call = call;
             line("call %s", call.c_str());
+        }
+        if (changing && !m_changing) {
+            m_changing = true;
+            line("scrolling");
+        }
+        if (!name.empty() && name != m_name) {
+            m_name = name;
+            line("name %s", name.c_str());
         }
         if (ps != m_ps) {
             m_ps = ps;
@@ -285,7 +316,9 @@ private:
     int m_dir = 1;
     int m_ticks = 0;
     bool m_settling = false;
-    std::string m_ps, m_rt, m_call;
+    std::string m_ps, m_rt, m_call, m_name;
+    unsigned m_pi = 0;
+    bool m_changing = false;
     int m_pty = -1;
 };
 

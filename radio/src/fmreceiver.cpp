@@ -265,10 +265,25 @@ void Rds::block(uint32_t word, int index)
     if (index == 0) {
         const uint16_t pi = m_blocks[0];
         // Twice running, as a block can pass its check by chance
-        if (pi == m_piCandidate)
+        if (pi == m_piCandidate && pi != m_pi) {
+            if (m_pi)
+                forgetStation();
             m_pi = pi;
+        }
         m_piCandidate = pi;
     }
+}
+
+void Rds::forgetStation()
+{
+    m_pty = -1;
+    m_psSeen = 0;
+    m_ps.clear();
+    m_name.reset();
+    m_textSeen = 0;
+    m_textAb = -1;
+    m_lastAddr = -1;
+    m_text.clear();
 }
 
 void Rds::group()
@@ -292,6 +307,7 @@ void Rds::group()
         if (m_psSeen == 0xF) {
             m_ps = rdsToUtf8(trimmed(m_psBuf, 8));
             m_psSeen = 0;
+            m_name.heard(m_ps, m_bits);
         }
     }
 

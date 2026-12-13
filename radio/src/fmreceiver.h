@@ -1,5 +1,7 @@
 #pragma once
 
+#include "stationname.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -75,7 +77,13 @@ public:
 
     uint16_t pi() const { return m_pi; }
     int pty() const { return m_pty; }
+    // The PS as last received. Many stations scroll text through it, so this
+    // is not a name to show: see name().
     const std::string &ps() const { return m_ps; }
+    // The PS once it has held still (stationname.h), or empty
+    const std::string &name() const { return m_name.name(); }
+    // The station has been seen changing its PS
+    bool changingPs() const { return m_name.changing(); }
     const std::string &text() const { return m_text; }
     // The call sign a North American station's PI encodes, or empty
     std::string callSign() const;
@@ -86,6 +94,8 @@ private:
     void block(uint32_t word, int index);
     void group();
     void publishText(int length);
+    // A different station on the same frequency: what the last one sent is not its
+    void forgetStation();
 
     // Carrier phase and symbol timing
     float m_ai = 0, m_aq = 0;
@@ -114,6 +124,7 @@ private:
     char m_psBuf[8] = {};
     unsigned m_psSeen = 0;
     std::string m_ps;
+    StationName m_name;
     char m_textBuf[64] = {};
     uint64_t m_textSeen = 0;
     int m_textAb = -1;
