@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 #include <QHash>
+#include <QSet>
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
@@ -19,8 +20,16 @@ class QProcess;
 // dongle free the rest of the time.
 //
 // The first time, with no presets yet, the band is scanned and the strongest
-// stations become the presets. Presets, the last frequency and the names RDS
-// gave each station are kept in the state directory.
+// stations become the presets. Presets, the last frequency, each station's
+// name and the stations seen scrolling text through their PS are kept in the
+// state directory.
+//
+// A station's name never changes while it is on screen as text moves would:
+// it is the PS once that has held still (godwit-radio's name line), or else
+// the call sign its PI code encodes. A station seen changing its PS is named
+// by its call sign from then on, remembered by its PI code. Only those two
+// are ever saved, so presets and the voice assistant never pick up a song
+// title.
 //
 // Used on the head unit (eglfs) only, or with GODWIT_RADIO=1. Elsewhere the
 // Radio app shows the simulator's demo stations. GODWIT_RADIO_BIN overrides
@@ -49,7 +58,7 @@ class Radio : public QObject
     // 0..1
     Q_PROPERTY(double signal READ signal NOTIFY stateChanged)
     Q_PROPERTY(bool stereo READ stereo NOTIFY stateChanged)
-    // The station as RDS has it: its call sign or name, the kind of programme
+    // The station as RDS has it: its name (see above), the kind of programme
     // and what is on. Empty until sent, and many stations send only some.
     Q_PROPERTY(QString name READ name NOTIFY stateChanged)
     Q_PROPERTY(QString genre READ genre NOTIFY stateChanged)
@@ -117,6 +126,7 @@ private:
     void updateHeld();
     void applyScan();
     void learnName();
+    void markScrolling();
     void save();
     bool presetsEmpty() const;
 
@@ -137,9 +147,22 @@ private:
     bool m_receiving = false;
     double m_signal = 0;
     bool m_stereo = false;
-    QString m_call, m_ps, m_name, m_genre, m_text;
+    // From RDS: the PI code (0 until heard), the call sign it encodes and the
+    // PS once it has held still
+    int m_pi = 0;
+    QString m_call, m_steady, m_name, m_genre, m_text;
     QVariantList m_presets;
-    QHash<int, QString> m_names;      // Hz -> name
+    // What each frequency is called, and the PI of the station that was
+    // called that: 0 if it was not heard, as a station changes its PI only to
+    // become another station
+    struct Named
+    {
+        QString name;
+        int pi = 0;
+        bool operator==(const Named &o) const { return name == o.name && pi == o.pi; }
+    };
+    QHash<int, Named> m_names;        // Hz -> name
+    QSet<int> m_scrolling;            // PI codes of stations seen changing their PS
     QList<QPair<int, double>> m_found; // scan results: Hz, signal in dB
     // Hz -> signal 0..1, as measured this session. Not saved: what can be
     // heard depends on where the vehicle is.

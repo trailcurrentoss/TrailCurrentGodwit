@@ -212,7 +212,8 @@ int main()
         std::vector<int16_t> pcm;
         run(rx, iq, pcm);
         rx.retune(fm::kIqRate / 10);
-        check(rx.measured() == 0 && rx.rds().ps().empty(), "retuning forgets the old station");
+        check(rx.measured() == 0 && rx.rds().ps().empty() && rx.rds().name().empty() && !rx.rds().changingPs(),
+              "retuning forgets the old station");
         pcm.clear();
         rx.process(iq.data(), 40000, pcm);
         check(pcm.size() == 2000 && rx.measured() == 0, "the discard stays silent and keeps audio flowing");

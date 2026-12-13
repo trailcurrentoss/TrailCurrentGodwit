@@ -61,7 +61,8 @@ AppPage {
             Num { id: freq; text: page.fmtF(page.rad.band, page.f); font.pixelSize: 136; font.letterSpacing: -4; lineHeight: 1 }
             Text { anchors.baseline: freq.baseline; text: page.fm ? "MHz" : "kHz"; color: Theme.tx2; font.pixelSize: 26 }
         }
-        Text { text: page.sg.stn ? page.sg.stn.n : Hmi.radioStatus(); color: Theme.tx; font.pixelSize: 30; font.weight: Font.Bold; font.letterSpacing: -0.4 }
+        // A station with no name leaves this blank, at its full height so nothing below moves
+        Text { text: (page.sg.stn ? page.sg.stn.n : Hmi.radioStatus()) || " "; color: Theme.tx; font.pixelSize: 30; font.weight: Font.Bold; font.letterSpacing: -0.4 }
         // Radio text is a station's own and can run long
         Text { width: parent.width; elide: Text.ElideRight; text: page.sg.stn && page.sg.stn.rt ? page.sg.stn.rt : "--"; color: Theme.tx2; font.pixelSize: 18 }
     }

@@ -72,10 +72,18 @@ Radio::Radio(QObject *parent)
     m_presets = saved.value(QStringLiteral("presets")).toList();
     while (m_presets.size() < kPresets)
         m_presets.append(QVariantMap{ { QStringLiteral("b"), QStringLiteral("FM") }, { QStringLiteral("f"), 0.0 } });
-    const QVariantMap names = saved.value(QStringLiteral("names")).toMap();
-    for (auto it = names.begin(); it != names.end(); ++it)
-        m_names.insert(it.key().toInt(), it.value().toString());
-    m_name = m_names.value(m_hz);
+    // "stations" replaced "names", which could hold a frame of scrolling text
+    // saved as a name: those are let go, to be learned again
+    const QVariantMap names = saved.value(QStringLiteral("stations")).toMap();
+    for (auto it = names.begin(); it != names.end(); ++it) {
+        const QVariantMap n = it.value().toMap();
+        const QString name = n.value(QStringLiteral("n")).toString();
+        if (!name.isEmpty())
+            m_names.insert(it.key().toInt(), { name, n.value(QStringLiteral("pi")).toInt() });
+    }
+    for (const QVariant &pi : saved.value(QStringLiteral("scrolling")).toList())
+        m_scrolling.insert(pi.toInt());
+    m_name = m_names.value(m_hz).name;
 
     m_tuneDelay.setSingleShot(true);
     m_tuneDelay.setInterval(60);
@@ -161,7 +169,7 @@ void Radio::savePresets(const QVariantList &presets)
 
 QString Radio::nameAt(double mhz) const
 {
-    return m_names.value(hzOf(mhz));
+    return m_names.value(hzOf(mhz)).name;
 }
 
 double Radio::signalAt(double mhz) const
@@ -174,7 +182,7 @@ QVariantList Radio::known() const
     QVariantList out;
     out.reserve(m_names.size());
     for (auto it = m_names.begin(); it != m_names.end(); ++it)
-        out.append(QVariantMap{ { QStringLiteral("f"), it.key() / 1e6 }, { QStringLiteral("n"), it.value() } });
+        out.append(QVariantMap{ { QStringLiteral("f"), it.key() / 1e6 }, { QStringLiteral("n"), it.value().name } });
     return out;
 }
 
@@ -312,6 +320,14 @@ void Radio::handleLine(const QString &line)
     const QString key = space < 0 ? line : line.left(space);
     const QString value = space < 0 ? QString() : line.mid(space + 1);
 
+    // RDS is about the station godwit-radio is on. Just after a turn of the
+    // knob that is still the last one, whose name must not be saved as this
+    // one's. "ps" is not read at all: it can be a frame of scrolling text.
+    static const QStringList rds { QStringLiteral("pi"), QStringLiteral("call"), QStringLiteral("name"),
+                                   QStringLiteral("scrolling"), QStringLiteral("pty"), QStringLiteral("rt") };
+    if (rds.contains(key) && m_helperHz != m_hz)
+        return;
+
     if (key == QLatin1String("status")) {
         const QStringList p = value.split(QLatin1Char(' '));
         if (p.size() < 4)
@@ -354,12 +370,26 @@ void Radio::handleLine(const QString &line)
     } else if (key == QLatin1String("scandone")) {
         m_scanning = false;
         applyScan();
+    } else if (key == QLatin1String("pi")) {
+        bool ok = false;
+        const int pi = value.toInt(&ok, 16);
+        if (!ok || pi == m_pi)
+            return;
+        // Another station on this frequency: what the last one sent is not its
+        if (m_pi) {
+            m_call.clear();
+            m_steady.clear();
+        }
+        m_pi = pi;
+        learnName();
     } else if (key == QLatin1String("call")) {
         m_call = value;
         learnName();
-    } else if (key == QLatin1String("ps")) {
-        m_ps = value;
+    } else if (key == QLatin1String("name")) {
+        m_steady = value;
         learnName();
+    } else if (key == QLatin1String("scrolling")) {
+        markScrolling();
     } else if (key == QLatin1String("pty")) {
         m_genre = genreOf(value.toInt());
         emit stateChanged();
@@ -387,12 +417,13 @@ void Radio::handleLine(const QString &line)
 
 void Radio::clearStation()
 {
+    m_pi = 0;
     m_call.clear();
-    m_ps.clear();
+    m_steady.clear();
     m_genre.clear();
     m_text.clear();
     // What it was called last time, until it says so again
-    m_name = m_names.value(m_hz);
+    m_name = m_names.value(m_hz).name;
     m_receiving = false;
     m_signal = 0;
     m_stereo = false;
@@ -427,28 +458,79 @@ void Radio::applyScan()
     emit stateChanged();
 }
 
-// The call sign, which never changes, over the name the station sends: many
-// scroll the song through that
+// The name: the PS once it has held still, unless the station has been seen
+// changing it, else the name saved for this frequency, else the call sign.
+// The saved name goes first so that the name does not change from call sign
+// to name every time: only the first time, or when a station renames itself.
 void Radio::learnName()
 {
-    const QString name = !m_call.isEmpty() ? m_call : m_ps;
-    if (name.isEmpty() || name == m_name)
+    const Named saved = m_names.value(m_hz);
+    // A saved name belongs to the station it was learned from. In another
+    // town the frequency can be another station's.
+    const bool savedFits = !saved.name.isEmpty() && (!m_pi || !saved.pi || saved.pi == m_pi);
+    const bool scrolls = m_pi && m_scrolling.contains(m_pi);
+
+    QString name;
+    if (scrolls)
+        name = m_call;
+    else if (!m_steady.isEmpty())
+        name = m_steady;
+    else if (savedFits)
+        name = saved.name;
+    else
+        name = m_call;
+
+    if (name != m_name) {
+        m_name = name;
+        emit stateChanged();
+    }
+    // Saved only once it is known which station this is
+    if (!m_pi)
         return;
-    m_name = name;
-    emit stateChanged();
-    if (m_names.value(m_hz) != name) {
-        m_names.insert(m_hz, name);
+    if (!name.isEmpty()) {
+        const Named now { name, m_pi };
+        if (!(saved == now)) {
+            m_names.insert(m_hz, now);
+            emit knownChanged();
+            m_saveDelay.start();
+        }
+    } else if (!saved.name.isEmpty() && (!savedFits || scrolls)) {
+        // Another station's name, or one this station has since been seen
+        // scrolling through: no name is better than the wrong one
+        m_names.remove(m_hz);
         emit knownChanged();
         m_saveDelay.start();
     }
 }
 
+// Remembered by PI, not frequency: another station on this frequency elsewhere
+// starts afresh
+void Radio::markScrolling()
+{
+    m_steady.clear();
+    if (m_pi && !m_scrolling.contains(m_pi)) {
+        qCInfo(lcRadio) << "station" << QString::number(m_pi, 16).toUpper() << "changes its PS: named by call sign";
+        m_scrolling.insert(m_pi);
+        m_saveDelay.start();
+    }
+    learnName();
+}
+
 void Radio::save()
 {
     QVariantMap names;
-    for (auto it = m_names.begin(); it != m_names.end(); ++it)
-        names.insert(QString::number(it.key()), it.value());
+    for (auto it = m_names.begin(); it != m_names.end(); ++it) {
+        QVariantMap n { { QStringLiteral("n"), it.value().name } };
+        if (it.value().pi)
+            n.insert(QStringLiteral("pi"), it.value().pi);
+        names.insert(QString::number(it.key()), n);
+    }
+    QVariantList scrolling;
+    for (const int pi : std::as_const(m_scrolling))
+        scrolling.append(pi);
+    std::sort(scrolling.begin(), scrolling.end(), [](const QVariant &a, const QVariant &b) { return a.toInt() < b.toInt(); });
     saveSettings(QStringLiteral("radio"), { { QStringLiteral("hz"), m_hz },
                                             { QStringLiteral("presets"), m_presets },
-                                            { QStringLiteral("names"), names } });
+                                            { QStringLiteral("stations"), names },
+                                            { QStringLiteral("scrolling"), scrolling } });
 }

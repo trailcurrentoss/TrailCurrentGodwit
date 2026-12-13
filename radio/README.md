@@ -85,7 +85,16 @@ SMA.
   and the six strongest stations become the presets.
 - **Right knob or dial:** turn to tune. Press or the arrows to seek.
 - **Presets:** tap to listen, hold to save the current station there.
-- **Saved:** presets, the last frequency and station names, in
+- **Station names** never change on screen the way scrolling text would. Many
+  U.S. stations scroll song titles or slogans through the 8-character PS, so a
+  PS is the name only once it has held still for 15 s, and a station seen
+  changing its PS more than twice in a minute is named by its call sign from
+  then on (`src/stationname.h`). The call sign comes from the PI code, which
+  many U.S. stations' codes don't follow (NRSC-G300-C 5.1), so it is the
+  fallback rather than the name. A station with neither has a blank name line.
+  The song is left to the radio text line below it.
+- **Saved:** presets, the last frequency, each station's name with the PI code
+  it was learned from, and the PI codes of stations seen scrolling, in
   `/var/lib/godwit/radio.json`.
 
 The band plan and de-emphasis are North America's (87.9 to 107.9 MHz in 200 kHz
@@ -308,7 +317,9 @@ stereo, pilot and RDS, and checks what the receiver makes of it. A second measur
 the receiver's response from the same kind of broadcast: the de-emphasis curve,
 stereo separation with the pilot a little off frequency, how far the pilot is kept
 out of the audio, and RDS from a mono station. A third checks RDS's character set,
-and sends accented names and text through the same broadcast. Two more check the ADS-B and AIS
+and sends accented names and text through the same broadcast. A fourth times when
+a PS becomes a station's name: a fixed name, scrolling text, two names
+alternating, and a station that scrolls and then holds still. Two more check the ADS-B and AIS
 decoders against published messages, then transmit those in I/Q at every phase of
 a bit, in noise. Another transmits Weather Radio on all seven channels and checks
 the station table. The last drives the FM gain loop with synthetic converter

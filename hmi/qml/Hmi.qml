@@ -1599,10 +1599,12 @@ QtObject {
     }
     function sig() {
         if (Radio.available) {
-            // Paused, it still shows the station it was on
+            // Paused, it still shows the station it was on. The name can be
+            // empty: the frequency is shown already wherever the name is,
+            // except under the volume knob away from the Radio app
             var heard = Radio.receiving || (!Radio.active && !!Radio.name);
             return { sig: Radio.signal,
-                     stn: heard ? { n: Radio.name || radio.fm.toFixed(1) + " FM",
+                     stn: heard ? { n: Radio.name,
                                     g: Radio.genre || (!Radio.active ? "FM" : Radio.stereo ? "Stereo" : "Mono"),
                                     rt: Radio.text } : null };
         }
@@ -3430,7 +3432,9 @@ QtObject {
             };
             var st = sig();
             var nowTxt = src === "wx" ? (wxCur.n || wxCur.f) : src === "bt" ? (Bt.player.title || Bt.player.name || "Phone")
-                       : msrc ? (msrc.track.title || S.n) : (st.stn || { n: "--" }).n;
+                       : msrc ? (msrc.track.title || S.n) : !st.stn ? "--"
+                       // The tune knob shows the frequency in the Radio app, so a station with no name has none here
+                       : st.stn.n || (app === "radio" ? "" : (radio.band === "FM" ? radio.fm.toFixed(1) + " FM" : radio.am + " AM"));
             var base = { icon: m ? "volume-mute" : (!playing && src !== "wx" ? "pause" : "volume-high"), value: m ? "" : vv,
                          scale: "ramp", steps: 100, pos: m ? 0 : vv, haptic: vv / 100,
                          sub: m ? "Muted" : (!playing && src !== "wx" ? "Paused" : nowTxt), color: m ? "heat" : "tx", idc: m ? Ring.RED : S.c,
@@ -3538,7 +3542,7 @@ QtObject {
         case "radio": {
             var Rr = radio, fm = Rr.band === "FM", f = fm ? Rr.fm : Rr.am, S = sig(), pos = fm ? (f - Radio.bandLo) / (Radio.bandHi - Radio.bandLo) : (f - 530) / 1170;
             var sg = S.sig, col = Ring.sigCol(sg);
-            return mkEnc({ label: Rr.band, value: fm ? f.toFixed(1) : f, sub: S.stn ? S.stn.n + " · " + S.stn.g : radioStatus(),
+            return mkEnc({ label: Rr.band, value: fm ? f.toFixed(1) : f, sub: S.stn ? [S.stn.n, S.stn.g].filter(function (x) { return !!x; }).join(" · ") : radioStatus(),
                        haptic: !Radio.available ? sg : fm ? Radio.signalAt(f) : 0,
                        idc: col, name: "Tune", press: "Seek", hold: "Save Preset",
                        note: "Crossfade = frequency · color = signal · white flicker = static",
