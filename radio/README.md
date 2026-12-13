@@ -135,6 +135,34 @@ below -25 dBFS. It starts at 40 dB. The signal reading leaves out the moments
 around a change. These thresholds come from the literature and still need
 checking on the air.
 
+With each `status` line comes a `quality` line, for the receiver changes still
+to come (blend, high cut, soft mute, seek). Nothing reads it yet. It measures
+the signal the way car tuner chips do, in several figures rather than one, as
+`key=value` pairs:
+
+| Key | Unit | What it measures |
+|---|---|---|
+| `level` | dB | The converter's RMS in dBFS, less the tuner's gain while the loop sets it, so stations can be compared. As it is with `--gain` or a tuner with no gain table |
+| `clip` | fraction | The I/Q bytes at full scale since the last line |
+| `usn` | dB | Noise: the multiplex between 100 and 112 kHz, above everything a station sends (SCA subcarriers end near 99), relative to 75 kHz deviation |
+| `wam` | % | Multipath: the envelope's ripple, as a share of its mean. The figure `status`'s first field is made from |
+| `offset` | kHz | The station's distance above the frequency tuned: mistuning, or the dongle's clock error |
+| `dev` | kHz | Peak deviation |
+| `sbl`, `sbu` | dBc | The power 130 to 200 kHz below and above the station, before the channel filter, relative to the station |
+
+`usn` doubles as a measure of the station's own distortion. With no noise at all,
+a stereo station with RDS reads about -50 dB in the tests, most of it from its
+stereo subcarrier. Noise shows only once it is stronger than that.
+
+`sbl` and `sbu` read where an IBOC station's digital sidebands are, and where a
+neighbour 200 kHz away reaches in. Nothing is decoded. In the tests they read
+-40 to -45 dBc for an analog station, and the sidebands' own level for a hybrid
+one: -23 dBc each at the original -20 dBc total, up to about -13 at the -10
+now allowed, and since FCC 24-105 the two sides may differ. An extended hybrid
+station adds sidebands inward to about 100 kHz, which reach the multiplex where
+`usn` measures and raise it. These two figures are how that is told apart from
+noise.
+
 ## Aircraft
 
 `godwit-adsb` decodes the ADS-B broadcasts aircraft send on 1090 MHz: who they
@@ -319,7 +347,11 @@ stereo separation with the pilot a little off frequency, how far the pilot is ke
 out of the audio, and RDS from a mono station. A third checks RDS's character set,
 and sends accented names and text through the same broadcast. A fourth times when
 a PS becomes a station's name: a fixed name, scrolling text, two names
-alternating, and a station that scrolls and then holds still. Two more check the ADS-B and AIS
+alternating, and a station that scrolls and then holds still. A fifth checks each
+field of the quality line against a broadcast built to move it: a station off
+frequency, a known deviation, the converter overdriven, noise, an echo, SCA
+subcarriers, an IBOC station's sidebands as band-limited noise, and a neighbour.
+Two more check the ADS-B and AIS
 decoders against published messages, then transmit those in I/Q at every phase of
 a bit, in noise. Another transmits Weather Radio on all seven channels and checks
 the station table. The last drives the FM gain loop with synthetic converter
