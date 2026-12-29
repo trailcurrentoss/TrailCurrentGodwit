@@ -312,7 +312,7 @@ screen, build with `--display hdmi`.
 Build with `--display dsi-10inch` for Waveshare's
 [10.1-DSI-TOUCH-B](https://www.waveshare.com/wiki/10.1-DSI-TOUCH-B)
 (720 x 1280, turned to landscape by the HMI). Power, ribbon direction and
-changing the display of a flashed box are in
+changing to another display are in
 [Choosing a display](../../docs/displays.md).
 
 **Status:** picture and touch work on the RK3576. Not yet tested on the RK3588,

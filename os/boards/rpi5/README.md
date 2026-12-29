@@ -218,8 +218,8 @@ the build machine, find it with `lsblk`, and write it with
   set in the `godwit-hmi.service.d/display-rotation.conf` drop-in. Touch
   follows the rotation. If the picture is upside down for the way the panel is
   mounted, see [Settings you may need](../../docs/displays.md#settings-you-may-need).
-- A DSI image also works on an HDMI screen with the panel unplugged: the HMI
-  only makes a quarter turn on a portrait screen.
+- To change to another display, build and flash the image for it. See
+  [Changing the display](../../docs/displays.md#changing-the-display-on-a-flashed-unit).
 - `godwit-eeprom` (from `cm5-godwit`, see the [CM5 README](../rpi-cm5/README.md#what-meta-rpi-cm5-changes))
   brings the bootloader to the image's version and settings on the first
   boot, and the bootloader writes it at the next restart. After that the Pi
@@ -265,10 +265,10 @@ otherwise.
 | Symptom | Fix |
 |---|---|
 | No backlight at all | Check the 5V and GND wires to the header, then the FFC (type, orientation, both latches closed). `journalctl -k \| grep -iE 'waveshare\|goodix'` shows `-121` when the panel is unpowered. |
-| Backlight on, no picture | `ls /sys/class/drm/` should list `card*-DSI-2`. If it does not, check `config.txt` on the boot partition has the `dtoverlay` line and `overlays/vc4-kms-dsi-waveshare-panel-v2.dtbo` exists. Then `journalctl -u godwit-hmi -b`. |
+| Backlight on, no picture | `ls /sys/class/drm/` should list `card*-DSI-2`. If it does not, check that `cat /usr/share/godwit/build-info` names your panel; if not, build and flash the image for it. Then `journalctl -u godwit-hmi -b`. |
 | Picture upside down | [Settings you may need](../../docs/displays.md#settings-you-may-need) |
 | A CAN port shows "Not found" | `journalctl -k \| grep -i mcp251` should show both controllers. Check the HAT is seated, its jumper is on 3.3V and `config.txt` has the `mcp251xfd` lines. |
 | A CAN port is up but sees no traffic | Check the bit rates match the bus, CAN_H to CAN_H and CAN_L to CAN_L, and that the bus is terminated at both ends. `ip -details -statistics link show can0` shows the error counters. |
-| Touch lands in the wrong place | The HMI maps touch through its rotation, so check `GODWIT_ROTATION` matches the picture, and that only one touch device is listed in `/dev/input/by-path`. |
+| Touch lands in the wrong place | The HMI maps touch through its rotation, so check that `cat /usr/share/godwit/build-info` names your panel (if not, build and flash the image for it), and that only one touch device is listed in `/dev/input/by-path`. |
 | No sound, or the assistant does not hear | `cat /proc/asound/cards` should list the Play! 3, and `wpctl status` should mark its output and its microphone as the defaults (`*`). If HDMI is the default instead, the WirePlumber rule did not match this adapter: compare `wpctl inspect <id> \| grep card.name` with `61-godwit-audio.conf`. |
 | The microphone is heard through the speakers | The adapter's microphone monitoring is on; WirePlumber leaves it off when it sets the card up. `amixer -c <card> sset Mic mute` turns it off. |

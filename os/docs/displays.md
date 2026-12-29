@@ -158,8 +158,8 @@ Then touch all four corners.
 
 ## Settings you may need
 
-These go in the build directory's `conf/site.conf`. Build again after adding
-one.
+These go in the build directory's `conf/site.conf`. Then build and flash again:
+they change the image, not a unit that is already running.
 
 | You want | Add |
 |---|---|
@@ -169,55 +169,29 @@ one.
 
 ## Changing the display on a flashed unit
 
-Flashing the other image is the simple way, but it erases maps and settings.
-To keep them, make the same change by hand over SSH. The files are on the boot
-partition, `/boot`.
+**Build for the new display and flash that image.** The display is part of the
+image: the screen drivers, the boot logo and the HMI's rotation all change with
+it. Do not edit the files on the unit instead.
 
-**reComputer:** all three device trees are already there. In
-`/boot/extlinux/extlinux.conf`, change the `fdt` line (on the RK3588 replace
-both `rk3576`):
-
-| Display | `fdt` line |
-|---|---|
-| `hdmi` | `fdt /rk3576-recomputer-rk3576-godwit.dtb` |
-| `dsi-7inch` | `fdt /rk3576-recomputer-rk3576-godwit-dsi-7inch.dtb` |
-| `dsi-10inch` | `fdt /rk3576-recomputer-rk3576-godwit-dsi-10inch.dtb` |
-
-For the 10.1" panel also add `fbcon=rotate:1` to the end of the `append` line;
-for the others take it out.
-
-**Raspberry Pi:** in `/boot/config.txt`, have one of these lines, or neither
-for HDMI. On a CM5 add `,dsi0` to the end of the line.
-
-```
-dtoverlay=vc4-kms-dsi-7inch
-dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_b,rotation=90
-```
-
-**The HMI's rotation** is in its own file, which only an image built for the
-10.1" panel has. When moving to the 10.1" panel from another image, add it.
-The system partition is read-only, so make it writable for the change:
-
-```sh
-mount -o remount,rw /
-mkdir -p /usr/lib/systemd/system/godwit-hmi.service.d
-printf '[Service]\nEnvironment=GODWIT_ROTATION=90\n' \
-    > /usr/lib/systemd/system/godwit-hmi.service.d/display-rotation.conf
-mount -o remount,ro /
-```
-
-It does no harm on the other screens: the HMI only makes a quarter turn on a
-portrait screen. Restart the unit when you are done.
+1. Copy anything you want to keep off the unit, from `/data`. Flashing erases
+   the whole drive, including maps, media and settings.
+2. Build for the new display, as in
+   [Building for another display](#building-for-another-display). It is quick,
+   because nearly everything is already built.
+3. Flash it, as in [Build and flash](#build-and-flash). With the power off,
+   connect the new screen before you start the unit.
+4. Put the maps back ([maps.md](maps.md)) and set the unit up again in
+   Settings.
 
 ## If the screen stays dark
 
 | What you see | What to do |
 |---|---|
-| Nothing at all, on a reComputer or a Dragon Q6A, with an image built for a DSI panel | The panel must be connected. These boards wait for it, and **HDMI stays dark too** until it is found. For an HDMI screen, use the `hdmi` image. |
+| Nothing at all, on a reComputer or a Dragon Q6A, with an image built for a DSI panel | The panel must be connected. These boards wait for it, and **HDMI stays dark too** until it is found. For an HDMI screen, build and flash the `hdmi` image. |
 | No backlight on the 10.1" panel | Check its 5V and GND wires first, then the ribbon |
 | Backlight on, but no picture | Turn the power off and check the ribbon: right connector, right way round, pushed in fully, tab closed. On the RK3576 a ribbon put in backwards looks exactly like this. |
-| The panel is dark, and the image is for the other DSI panel | The two panels need different images. `cat /usr/share/godwit/build-info` shows which one this is. |
-| The picture is upside down | `GODWIT_DISPLAY_ROTATION = "270"`, above |
+| The panel is dark, and the image is for the other DSI panel | The two panels need different images. `cat /usr/share/godwit/build-info` shows which one this is. Build and flash the image for your panel. |
+| The picture is upside down | Add `GODWIT_DISPLAY_ROTATION = "270"` ([Settings you may need](#settings-you-may-need)), then build and flash again |
 | HDMI screen says "No Signal" | Check the cable is in an HDMI **output**, then `journalctl -u godwit-hmi -b` |
 | Picture is fine, touch does nothing | HDMI: connect the screen's USB cable. DSI: `cat /proc/bus/input/devices` should list `ft5x06` (7") or `Goodix` (10.1"). On a Pi with the 7" panel this is a known problem, see [What works today](#what-works-today). |
 

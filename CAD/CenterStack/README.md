@@ -356,8 +356,10 @@ are in the **Design** sheet as the `dsp_*` rows.
 2. **Which way up it goes.** The screw pattern assumes the panel's connector
    board (where the DSI ribbon plugs in) is **left of centre, seen from the
    front**. Turned the other way up, the screws move 5.2 mm sideways. If the
-   picture comes out upside down this way round, set `GODWIT_ROTATION=270`
-   instead of 90 rather than re-cutting the fascia.
+   picture comes out upside down this way round, build the image with
+   `GODWIT_DISPLAY_ROTATION = "270"`
+   ([Settings you may need](../../os/docs/displays.md#settings-you-may-need))
+   and flash it, rather than re-cutting the fascia.
 
 ### Fitting the panel
 
