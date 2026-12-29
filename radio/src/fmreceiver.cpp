@@ -38,6 +38,56 @@ const float kLockCoef = 1.0f / (kMpxRate * 0.05f);
 // Moving once a block was a step in the level of L-R, heard as a click
 const float kBlendCoef = float(1 - std::pow(0.5, 1.0 / (kAudioRate * 80 / 1000)));
 
+// The noise band, 100 to 112 kHz: nothing a station sends reaches it. The 57 kHz
+// RDS subcarrier ends near 60, and North American SCA subcarriers, often at 67
+// and 92 kHz, end near 99. The multiplex is moved down by its centre, 106 kHz,
+// which is 53/114 of the rate, so the mix repeats every 114 samples.
+constexpr int kUsnPeriod = 114;
+constexpr int kUsnCycles = 53;
+// Then low-passed to +-6 kHz, falling to the stopband by 8: clear of an SCA's
+// top at -7, and of the band's mirror, which the rate's Nyquist folds to 10..22
+constexpr int kUsnTaps = 251;
+constexpr double kUsnCutoffHz = 6500;
+constexpr int kUsnDecimate = 8;
+
+struct UsnMix
+{
+    float c[kUsnPeriod], s[kUsnPeriod];
+    UsnMix()
+    {
+        for (int k = 0; k < kUsnPeriod; ++k) {
+            const double a = 2 * kPi * kUsnCycles * k / kUsnPeriod;
+            c[k] = float(std::cos(a));
+            s[k] = float(-std::sin(a));
+        }
+    }
+};
+const UsnMix kUsnMix;
+
+// The sidebands, 130 to 200 kHz from the station on each side: centred 165 kHz
+// out, which is 11/76 of the I/Q rate. Low-passed to +-35 kHz and well down by
+// 50, so the station's own signal, within about 115 kHz of it, stays out.
+constexpr int kSbPeriod = 76;
+constexpr int kSbCycles = 11;
+constexpr int kSbTaps = 127;
+constexpr double kSbCutoffHz = 35000;
+// Only the power is wanted, which any rate of looking measures without bias
+constexpr int kSbDecimate = 48;
+
+struct SbMix
+{
+    float c[kSbPeriod], s[kSbPeriod];
+    SbMix()
+    {
+        for (int k = 0; k < kSbPeriod; ++k) {
+            const double a = 2 * kPi * kSbCycles * k / kSbPeriod;
+            c[k] = float(std::cos(a));
+            s[k] = float(std::sin(a));
+        }
+    }
+};
+const SbMix kSbMix;
+
 // RDS block check: the generator polynomial and each block's offset word
 constexpr uint32_t kRdsPoly = 0x5B9;
 constexpr uint16_t kOffA = 0x0FC, kOffB = 0x198, kOffC = 0x168, kOffCp = 0x350, kOffD = 0x1B4;
@@ -516,6 +566,12 @@ Receiver::Receiver(double tauSeconds)
     // has to start by 128 kHz
     : m_chanI(135, 114000, kIqRate)
     , m_chanQ(135, 114000, kIqRate)
+    , m_usnI(kUsnTaps, kUsnCutoffHz, kMpxRate)
+    , m_usnQ(kUsnTaps, kUsnCutoffHz, kMpxRate)
+    , m_sblI(kSbTaps, kSbCutoffHz, kIqRate)
+    , m_sblQ(kSbTaps, kSbCutoffHz, kIqRate)
+    , m_sbuI(kSbTaps, kSbCutoffHz, kIqRate)
+    , m_sbuQ(kSbTaps, kSbCutoffHz, kIqRate)
     // Flat to 15 kHz, and well down by the 19 kHz pilot
     , m_sum(189, 17000, kMpxRate)
     , m_diff(189, 17000, kMpxRate)
@@ -534,10 +590,22 @@ void Receiver::retune(int discardIqSamples)
     m_diff.reset();
     m_rdsI.reset();
     m_rdsQ.reset();
+    m_usnI.reset();
+    m_usnQ.reset();
+    m_usnPhase = m_decUsn = 0;
+    m_sblI.reset();
+    m_sblQ.reset();
+    m_sbuI.reset();
+    m_sbuQ.reset();
+    m_sbPhase = m_decSb = 0;
     m_rds.reset();
     m_decIq = m_decAudio = m_decRds = 0;
     m_prevI = m_prevQ = 0;
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
+    m_sumUsn = 0;
+    m_usnN = 0;
+    m_sumSbl = m_sumSbu = 0;
+    m_sbN = 0;
     m_blockN = 0;
     m_measured = 0;
     m_hold = 0;
@@ -557,6 +625,10 @@ void Receiver::holdMeasurement(int iqSamples)
 {
     // A block begun at the old gain would mix the two levels
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
+    m_sumUsn = 0;
+    m_usnN = 0;
+    m_sumSbl = m_sumSbu = 0;
+    m_sbN = 0;
     m_blockN = 0;
     m_hold = iqSamples / (kIqRate / kMpxRate);
 }
@@ -592,6 +664,27 @@ void Receiver::process(const uint8_t *iq, size_t bytes, std::vector<int16_t> &pc
 
         m_chanI.push(mi);
         m_chanQ.push(mq);
+
+        // Either side of the channel: (mi + j mq) e^(-+ j w n) brings each band to zero
+        {
+            const float c = kSbMix.c[m_sbPhase], s = kSbMix.s[m_sbPhase];
+            m_sbuI.push(mi * c + mq * s);
+            m_sbuQ.push(mq * c - mi * s);
+            m_sblI.push(mi * c - mq * s);
+            m_sblQ.push(mq * c + mi * s);
+            if (++m_sbPhase == kSbPeriod)
+                m_sbPhase = 0;
+            if (++m_decSb == kSbDecimate) {
+                m_decSb = 0;
+                if (m_hold == 0) {
+                    const float ui = m_sbuI.output(), uq = m_sbuQ.output();
+                    const float li = m_sblI.output(), lq = m_sblQ.output();
+                    m_sumSbu += ui * ui + uq * uq;
+                    m_sumSbl += li * li + lq * lq;
+                    ++m_sbN;
+                }
+            }
+        }
         if (++m_decIq < 5)
             continue;
         m_decIq = 0;
@@ -644,6 +737,24 @@ void Receiver::mpxSample(float zi, float zq)
     if (m_hold == 0) {
         m_sumMpx += mpx;
         m_sumMpx2 += mpx * mpx;
+        if (m_blockN == 0)
+            m_mpxMax = m_mpxMin = mpx;
+        m_mpxMax = std::max(m_mpxMax, mpx);
+        m_mpxMin = std::min(m_mpxMin, mpx);
+    }
+
+    // The noise band, as power: the mix keeps one side of it, so half
+    m_usnI.push(mpx * kUsnMix.c[m_usnPhase]);
+    m_usnQ.push(mpx * kUsnMix.s[m_usnPhase]);
+    if (++m_usnPhase == kUsnPeriod)
+        m_usnPhase = 0;
+    if (++m_decUsn == kUsnDecimate) {
+        m_decUsn = 0;
+        if (m_hold == 0) {
+            const float ui = m_usnI.output(), uq = m_usnQ.output();
+            m_sumUsn += ui * ui + uq * uq;
+            ++m_usnN;
+        }
     }
 
     // Narrow bandpass at the pilot: 200 Hz wide, around 19 kHz
@@ -705,6 +816,21 @@ void Receiver::endBlock()
     const double mpxMean = m_sumMpx / n;
     m_quality.mpxRms = float(std::sqrt(std::max(0.0, m_sumMpx2 / n - mpxMean * mpxMean)));
 
+    m_quality.wamPct = float(cv * 100);
+    m_quality.offsetKhz = float(mpxMean * 75);
+    m_quality.devKhz = float((m_mpxMax - m_mpxMin) / 2 * 75);
+    const double usnPow = m_usnN ? 2 * m_sumUsn / m_usnN : 0;
+    m_quality.usnDb = usnPow > 1e-10 ? float(10 * std::log10(usnPow)) : -100.f;
+
+    // Relative to the channel's own power, which is the station's
+    const double chan = m_sumPow / n;
+    const auto dbc = [chan](double sum, int count) {
+        const double p = count ? sum / count : 0;
+        return chan > 1e-12 && p > 1e-12 ? float(std::max(-100.0, 10 * std::log10(p / chan))) : -100.f;
+    };
+    m_quality.sblDbc = dbc(m_sumSbl, m_sbN);
+    m_quality.sbuDbc = dbc(m_sumSbu, m_sbN);
+
     if (!m_quality.pilot && m_lockI > kPilotOn && std::abs(m_lockQ) < 0.5f * m_lockI)
         m_quality.pilot = true;
     else if (m_quality.pilot && m_lockI < kPilotOff)
@@ -718,6 +844,10 @@ void Receiver::endBlock()
     m_gainTarget = std::clamp((m_quality.snrDb - 6.f) / 6.f, 0.03f, 1.f);
 
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
+    m_sumUsn = 0;
+    m_usnN = 0;
+    m_sumSbl = m_sumSbu = 0;
+    m_sbN = 0;
     m_blockN = 0;
     ++m_measured;
 }

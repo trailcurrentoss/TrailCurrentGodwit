@@ -13,6 +13,24 @@
 //         error no-tuner    no dongle, or no permission to open it
 //         tuned <hz>        now on this frequency; everything below is reset
 //         status <snr dB> <rms> <pilot> <stereo 0..1>
+//         quality level=<dB> clip=<fraction> usn=<dB> wam=<%> offset=<kHz> dev=<kHz> sbl=<dBc> sbu=<dBc>
+//                           with each status line. Keys may come in any order,
+//                           and more may be added: a reader ignores keys it
+//                           does not know.
+//                           level: the converter's RMS in dBFS, less the tuner's
+//                             gain while the loop sets it (as is with --gain or
+//                             a tuner with no gain table)
+//                           clip: the share of I/Q bytes at full scale
+//                           usn: noise, the multiplex between 100 and 112 kHz,
+//                             in dB relative to 75 kHz deviation
+//                           wam: multipath, the envelope's ripple, % of its mean
+//                           offset: the station above the frequency tuned
+//                           dev: peak deviation
+//                           sbl, sbu: the power 130 to 200 kHz below and above
+//                             the station, relative to it: an IBOC station's
+//                             digital sidebands, or a neighbour reaching in.
+//                             Inner sidebands of an extended hybrid station
+//                             raise usn, which these tell apart from noise.
 //         pi <hex>          from RDS: the station's PI code, which tells one
 //                             station from another
 //         call <KXYZ>       the call sign its PI encodes, if any: a guess, as
@@ -82,6 +100,10 @@ struct Shared
     std::atomic<bool> silent { false };
     SampleWatch watch;
     fm::Drive drive;                  // the converter since the gain last looked; under lock
+    fm::Drive report;                 // and since the last quality line; under lock
+    // The tuner's gain in tenths of a dB while the loop sets it, which the
+    // quality line's level leaves out; -1 when it is fixed or the tuner's own
+    std::atomic<int> gainTenths { -1 };
     std::vector<int16_t> pcm;
     std::vector<char> carry;          // audio a full pipe would not take yet
 };
@@ -127,9 +149,13 @@ void onSamples(unsigned char *buf, uint32_t len, void *ctx)
         if (want != s.seen) {
             s.seen = want;
             s.rx.retune(kDiscard);
+            s.report = fm::Drive();
         }
         s.rx.setSilent(s.silent.load());
-        s.drive.add(buf, len);
+        fm::Drive d;
+        d.add(buf, len);
+        s.drive.add(d);
+        s.report.add(d);
         s.rx.process(buf, len, s.pcm);
     }
     writeAudio(s);
@@ -260,6 +286,15 @@ public:
         if (++m_ticks >= 4) {
             m_ticks = 0;
             line("status %.1f %.3f %d %.2f", double(q.snrDb), double(q.mpxRms), q.pilot ? 1 : 0, double(q.blend));
+            fm::Drive drive;
+            {
+                std::lock_guard<std::mutex> hold(m_s.lock);
+                drive = m_s.report;
+                m_s.report = fm::Drive();
+            }
+            line("quality level=%.1f clip=%.5f usn=%.1f wam=%.1f offset=%+.1f dev=%.1f sbl=%.1f sbu=%.1f",
+                 drive.levelDb(m_s.gainTenths.load()), drive.clipFraction(), double(q.usnDb), double(q.wamPct),
+                 double(q.offsetKhz), double(q.devKhz), double(q.sblDbc), double(q.sbuDbc));
         }
         // The PI first: the lines after it are about that station
         if (pi != m_pi) {
@@ -361,8 +396,10 @@ int main(int argc, char **argv)
     rtlsdr_set_tuner_gain_mode(s.dev, gainTenths >= 0 || loop ? 1 : 0);
     if (gainTenths >= 0)
         rtlsdr_set_tuner_gain(s.dev, gainTenths);
-    else if (loop)
+    else if (loop) {
         rtlsdr_set_tuner_gain(s.dev, gain.gain());
+        s.gainTenths = gain.gain();
+    }
     rtlsdr_reset_buffer(s.dev);
 
     Tuner tuner(s);
@@ -399,6 +436,9 @@ int main(int argc, char **argv)
                 rtlsdr_set_tuner_gain(s.dev, gain.gain());
                 std::lock_guard<std::mutex> hold(s.lock);
                 s.rx.holdMeasurement(kDiscard);
+                // The level starts again at the new gain, rather than mix two
+                s.gainTenths = gain.gain();
+                s.report = fm::Drive();
             }
         }
         const int ready = ::poll(&in, 1, 50);
