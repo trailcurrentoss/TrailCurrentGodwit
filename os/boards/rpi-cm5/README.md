@@ -17,9 +17,9 @@ AGL supports the Pi 5 directly (machine `raspberrypi5`, layer
   image ignores the eMMC.
 - A USB cable from the base board's flashing port (normally the USB-C port)
   to the build machine. Check the board's wiki if you're unsure which port.
-- A display: a 7" 800x480 DSI touch panel on the base board's CAM/DISP 0
-  connector (tested with an Elecrow panel), or an HDMI display with touch or
-  a USB mouse
+- A display: HDMI with touch, a 7" DSI panel or Waveshare's 10.1-DSI-TOUCH-B.
+  See [Choosing a display](../../docs/displays.md) for what works on the CM5,
+  the parts and the wiring. DSI panels go on CAM/DISP 0.
 - The build machine prepared as described in
   [Prepare the build machine](../../README.md#prepare-the-build-machine-once),
   including `libusb-1.0-0-dev` and `pkg-config`
@@ -27,7 +27,7 @@ AGL supports the Pi 5 directly (machine `raspberrypi5`, layer
 ## 1. Build
 
 ```sh
-scripts/setup.sh --board rpi-cm5
+scripts/setup.sh --board rpi-cm5 --display dsi-7inch     # or hdmi, or dsi-10inch
 source agl/build-raspberrypi5/agl-init-build-env
 bitbake godwit-image
 ```
@@ -35,7 +35,7 @@ bitbake godwit-image
 The first `setup.sh` run asks whether to reuse another build's files; see
 [Create a build directory](../../README.md#create-a-build-directory). The
 image lands in `agl/build-raspberrypi5/tmp/deploy/images/raspberrypi5/`,
-named `godwit-image-raspberrypi5.rootfs-<date>.wic.zst`.
+named `godwit-image-rpi-cm5-<display>.rootfs.wic.zst`.
 
 `source` changes into the build directory. Before running the next step's
 commands, go back to `os/`:
@@ -87,10 +87,10 @@ it out of the board.
 4. **Write the image:**
 
    ```sh
-   sudo boards/rpi-cm5/flash-cm5.sh
+   sudo boards/rpi-cm5/flash-cm5.sh --display dsi-7inch     # the display you built for
    ```
 
-   It finds the newest `godwit-image` build and the NVMe drive, shows both,
+   It finds the newest `godwit-image` build for that display and the NVMe drive, shows both,
    and asks before erasing anything. Typing `y` erases every partition on
    the drive, including any other OS on it. While it writes, a byte counter
    climbs to the image's size (a few GB); writing takes 2 to 5 minutes and
@@ -122,13 +122,13 @@ newest image straight from the build folder.
 
 ## Wiring
 
-The GNSS receiver goes on the same header pins as on the Q6A: 1 (3V3),
+The GNSS receiver, a u-blox NEO-M9N, goes on the same header pins as on the Q6A: 1 (3V3),
 3 (SDA), 5 (SCL) and 6 (GND). On the CM5 those are I2C1 on the RP1 chip.
 The encoder dials plug into USB ports.
 
 ## What `meta-rpi-cm5` changes
 
-`board.env` turns on three AGL features from this layer.
+`board.env` turns on two AGL features from this layer.
 
 **`cm5-nvme`: boot from NVMe**
 
@@ -153,11 +153,12 @@ in `meta-rpi-cm5/dynamic-layers/godwit/`.
 | `godwit-wifi` | Turns Wi-Fi power saving off when `wlan0` appears. With it on, the Pi stays associated but misses replies now and then. |
 | `godwit-llm`, with `llama-cpp` and `godwit-llm-model` | Hey Peregrine's language model for anything the HMI's own phrases miss: Qwen3 1.7B on three CPU cores through llama.cpp, about 1 GB on the root partition. See [the LLM's README](../../../llm/README.md#raspberry-pi-cpu-llamacpp). |
 
-**`cm5-dsi-7inch`: 7" DSI touch panel on CAM/DISP 0**
+**The display (`conf/layer.conf`), also used by the Pi 5**
 
 | Change | Why |
 |---|---|
-| `dtoverlay=vc4-kms-dsi-7inch,dsi0` in `config.txt` | Loads the panel on CAM/DISP 0. A Compute Module ignores `display_auto_detect`, so the overlay must be named. The overlay and its drivers (`tc358762`, `rpi-panel-attiny-regulator`, `panel-simple`, `edt-ft5x06` for touch) are already in the image. With no panel fitted it adds no display and HDMI works as before. |
+| With `--display dsi-7inch`: `dtoverlay=vc4-kms-dsi-7inch,dsi0` in `config.txt` | Loads the panel on CAM/DISP 0. A Compute Module ignores `display_auto_detect`, so the overlay must be named. The overlay and its drivers (`tc358762`, `rpi-panel-attiny-regulator`, `panel-simple`, `edt-ft5x06` for touch) are already in the image. With no panel fitted it adds no display and HDMI works as before. |
+| With `--display dsi-10inch`: `dtoverlay=vc4-kms-dsi-waveshare-panel-v2,10_1_inch_b,rotation=90,dsi0` | The same for Waveshare's panel. `rotation`, a parameter this layer adds to the overlay, turns the boot logo to landscape. meta-raspberrypi does not install this overlay, so the layer adds it. |
 
 ## Troubleshooting
 
@@ -171,8 +172,8 @@ in `meta-rpi-cm5/dynamic-layers/godwit/`.
 | An older OS on the CM5's eMMC boots instead | The bootloader tries eMMC before NVMe. Put `6` first in `BOOT_ORDER` (for example `0xf416`), or erase the eMMC. |
 | Boot stops at `Waiting for root device /dev/nvme0n1p2` | The kernel can't see the drive. Check the serial console for PCIe errors, and that `config.txt` on the boot partition has `dtparam=pciex1`. |
 | Black screen, boot messages stop | Log in on the serial console or SSH and run `journalctl -u godwit-hmi -b`. "no connected display found" means no display was detected: for HDMI, check the cable and that it's in the first HDMI port; for the DSI panel, see the next row. |
-| DSI panel stays dark (HDMI works) | Check `config.txt` on the boot partition has `dtoverlay=vc4-kms-dsi-7inch,dsi0` and `dmesg` for `tc358762` or `attiny` errors. Check the ribbon is in CAM/DISP 0 with the contacts the right way round at both ends (a 15-pin panel needs a 15-to-22-pin cable). On CAM/DISP 1, drop `,dsi0`. A panel built like Raspberry Pi's Touch Display 2 needs `vc4-kms-dsi-ili9881-7inch,dsi0` instead. |
-| No GNSS fix, `/dev/gnss-i2c` missing | Check the receiver is wired to header pins 3 and 5 and shows up with `i2cdetect -y -r 1`. |
+| DSI panel stays dark (HDMI works) | Check `config.txt` on the boot partition has the `dtoverlay` line for your panel (above) and `dmesg` for `tc358762` or `attiny` errors. Check the ribbon is in CAM/DISP 0 with the contacts the right way round at both ends (a 15-pin panel needs a 15-to-22-pin cable). For CAM/DISP 1, drop `,dsi0`. A panel built like Raspberry Pi's Touch Display 2 needs `vc4-kms-dsi-ili9881-7inch,dsi0` instead. |
+| No GNSS fix, `/dev/gnss-i2c` missing | Check the receiver is wired to header pins 3 and 5 and shows up at `42` with `i2cdetect -y -r 1`, and that its antenna is connected. |
 
 ## Updating a CM5 flashed with an older image
 

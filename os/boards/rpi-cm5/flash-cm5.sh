@@ -14,6 +14,8 @@
 # Options:
 #   --name IMAGE    image recipe to take the newest build of (default
 #                   godwit-image)
+#   --display NAME  take the newest build for this display: hdmi, dsi-7inch or
+#                   dsi-10inch (default: the newest build of any)
 #   --image FILE    .wic, .wic.bz2, .wic.xz or .wic.zst  (FLASH_IMAGE)
 #   --device DEV    skip detection and write to DEV      (FLASH_DEVICE)
 #   --usbboot DIR   usbboot checkout with rpiboot built   (USBBOOT_DIR)
@@ -25,6 +27,7 @@ DEPLOY=$TOP/agl/build-raspberrypi5/tmp/deploy/images/raspberrypi5
 
 IMAGE=${FLASH_IMAGE:-}
 NAME=godwit-image
+DISPLAY_NAME=""
 DEVICE=${FLASH_DEVICE:-}
 USBBOOT=${USBBOOT_DIR:-$TOP/tools/usbboot}
 CHECK=0
@@ -32,11 +35,12 @@ ASSUME_YES=0
 
 die() { echo "error: $*" >&2; exit 1; }
 
-usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --name)    NAME=${2:-};    shift 2 ;;
+        --display) DISPLAY_NAME=${2:-}; shift 2 ;;
         --image)   IMAGE=${2:-};   shift 2 ;;
         --device)  DEVICE=${2:-};  shift 2 ;;
         --usbboot) USBBOOT=${2:-}; shift 2 ;;
@@ -50,9 +54,9 @@ done
 [ "$(id -u)" -eq 0 ] || die "run with sudo (raw USB and block device access)"
 
 if [ "$CHECK" -eq 0 ] && [ -z "$IMAGE" ]; then
-    IMAGE=$(ls -t "$DEPLOY/$NAME"-raspberrypi5*.wic* 2>/dev/null \
+    IMAGE=$(ls -t "$DEPLOY/$NAME"-r*"${DISPLAY_NAME:+-$DISPLAY_NAME}".rootfs*.wic* 2>/dev/null \
             | grep -Ev '\.(bmap|sha256sum)$' | head -1 || true)
-    [ -n "$IMAGE" ] || die "no $NAME image in $DEPLOY; build it, or pass --name or --image"
+    [ -n "$IMAGE" ] || die "no $NAME image${DISPLAY_NAME:+ for $DISPLAY_NAME} in $DEPLOY; build it, or pass --name or --image"
 fi
 [ "$CHECK" -eq 1 ] || [ -f "$IMAGE" ] || die "image not found at $IMAGE"
 # The deploy directory's unversioned names are symlinks, which zstd and xz

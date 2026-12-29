@@ -32,11 +32,15 @@ board's guide.
 
 | Board | Screen | Voice assistant's language model | Board folder | Guide | Maker's page |
 |---|---|---|---|---|---|
-| Radxa Dragon Q6A (Qualcomm QCS6490) | HDMI touch screen | Llama 3.2 1B on the NPU | [`os/boards/dragon-q6a`](os/boards/dragon-q6a) | [Dragon Q6A guide](os/boards/dragon-q6a/README.md) | [Radxa Dragon Q6A](https://radxa.com/products/dragon/q6a/) |
-| Raspberry Pi Compute Module 5, on a base board with an M.2 NVMe slot | 7" 800×480 DSI touch panel, or HDMI | None (no NPU) | [`os/boards/rpi-cm5`](os/boards/rpi-cm5) | [CM5 guide](os/boards/rpi-cm5/README.md) | [Raspberry Pi CM5](https://www.raspberrypi.com/products/compute-module-5/) |
-| Raspberry Pi 5, with an NVMe HAT, a Waveshare 10.1" DSI panel and a 2-CH CAN FD HAT | Waveshare 10.1" DSI touch panel | None (no NPU) | [`os/boards/rpi5-dsi`](os/boards/rpi5-dsi) | [Pi 5 guide](os/boards/rpi5-dsi/README.md) | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) |
-| Seeed reComputer RK3588 | HDMI (DSI planned) | Qwen3 1.7B on the NPU | [`os/boards/recomputer-rk3588`](os/boards/recomputer-rk3588), with the shared [`os/boards/recomputer-rk`](os/boards/recomputer-rk) | [reComputer guide](os/boards/recomputer-rk/README.md) | [reComputer RK3588-40](https://www.seeedstudio.com/reComputer-RK3588-40-p-6818.html?sensecap_affiliate=VV2uC3c&referring_service=link) (affiliate link) |
-| Seeed reComputer RK3576 | 7" 800×480 DSI touch panel, or HDMI | Qwen3 1.7B on the NPU | [`os/boards/recomputer-rk3576`](os/boards/recomputer-rk3576), with the shared [`os/boards/recomputer-rk`](os/boards/recomputer-rk) | [reComputer guide](os/boards/recomputer-rk/README.md) | [reComputer RK3576-40](https://www.seeedstudio.com/reComputer-RK3576-40-p-6954.html?sensecap_affiliate=VV2uC3c&referring_service=link) (affiliate link) |
+| Radxa Dragon Q6A (Qualcomm QCS6490) | HDMI | Llama 3.2 1B on the NPU | [`os/boards/dragon-q6a`](os/boards/dragon-q6a) | [Dragon Q6A guide](os/boards/dragon-q6a/README.md) | [Radxa Dragon Q6A](https://radxa.com/products/dragon/q6a/) |
+| Raspberry Pi Compute Module 5, on a base board with an M.2 NVMe slot | HDMI, 7" DSI or 10.1" DSI | None (no NPU) | [`os/boards/rpi-cm5`](os/boards/rpi-cm5) | [CM5 guide](os/boards/rpi-cm5/README.md) | [Raspberry Pi CM5](https://www.raspberrypi.com/products/compute-module-5/) |
+| Raspberry Pi 5, with an NVMe HAT and a 2-CH CAN FD HAT | HDMI, 7" DSI or 10.1" DSI | None (no NPU) | [`os/boards/rpi5`](os/boards/rpi5) | [Pi 5 guide](os/boards/rpi5/README.md) | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) |
+| Seeed reComputer RK3588 | HDMI, 7" DSI or 10.1" DSI | Qwen3 1.7B on the NPU | [`os/boards/recomputer-rk3588`](os/boards/recomputer-rk3588), with the shared [`os/boards/recomputer-rk`](os/boards/recomputer-rk) | [reComputer guide](os/boards/recomputer-rk/README.md) | [reComputer RK3588-40](https://www.seeedstudio.com/reComputer-RK3588-40-p-6818.html?sensecap_affiliate=VV2uC3c&referring_service=link) (affiliate link) |
+| Seeed reComputer RK3576 | HDMI, 7" DSI or 10.1" DSI | Qwen3 1.7B on the NPU | [`os/boards/recomputer-rk3576`](os/boards/recomputer-rk3576), with the shared [`os/boards/recomputer-rk`](os/boards/recomputer-rk) | [reComputer guide](os/boards/recomputer-rk/README.md) | [reComputer RK3576-40](https://www.seeedstudio.com/reComputer-RK3576-40-p-6954.html?sensecap_affiliate=VV2uC3c&referring_service=link) (affiliate link) |
+
+You choose the screen when you set up the build.
+[Choosing a display](os/docs/displays.md) shows which board and screen
+combinations have been tested, what to buy and how to connect it.
 
 The two Seeed Studio links are affiliate links: if you buy through them,
 TrailCurrent earns a small commission, at no extra cost to you. It helps fund
@@ -55,6 +59,7 @@ differs (CAN ports, sound, screens), the board's guide says so.
 | Try the UI on a PC, without building an image | [hmi/docs/simulator.md](hmi/docs/simulator.md) |
 | Understand or change the UI code | [hmi/README.md](hmi/README.md) |
 | Build and flash the image for a board | [Supported boards](#supported-boards) |
+| Choose and connect a screen (HDMI, 7" or 10.1" DSI) | [os/docs/displays.md](os/docs/displays.md) |
 | Prepare a build machine, or see how the boards share one image | [os/README.md](os/README.md) |
 | Build or install the offline maps, search and routing data | [os/docs/maps.md](os/docs/maps.md) |
 | How long each board takes to start | [os/docs/boot-time.md](os/docs/boot-time.md) |

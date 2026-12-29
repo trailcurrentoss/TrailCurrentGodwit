@@ -10,7 +10,8 @@ put it on the board. Run every command on this page from the repository's
   eMMC module, or a microSD card
 - Its 12 V USB PD Type-C power adapter
 - For flashing NVMe or eMMC: a **USB-A to USB-A** data cable
-- An HDMI display with touch, or a USB mouse
+- An HDMI display with touch. The DSI panels the other boards use do not plug
+  into this board; see [Choosing a display](../../docs/displays.md#dragon-q6a).
 - The build machine prepared as described in
   [Prepare the build machine](../../README.md#prepare-the-build-machine-once)
 - SPI firmware 2026-01-20 or newer on the board (see
@@ -19,7 +20,7 @@ put it on the board. Run every command on this page from the repository's
 ## 1. Build
 
 ```sh
-scripts/setup.sh --board dragon-q6a
+scripts/setup.sh --board dragon-q6a --display hdmi
 source agl/build-dragon-q6a/agl-init-build-env
 bitbake godwit-image
 ```
@@ -27,7 +28,7 @@ bitbake godwit-image
 The first `setup.sh` run asks whether to reuse another build's files; see
 [Create a build directory](../../README.md#create-a-build-directory). The
 image lands in
-`agl/build-dragon-q6a/tmp/deploy/images/dragon-q6a/godwit-image-dragon-q6a.rootfs.wic.zst`.
+`agl/build-dragon-q6a/tmp/deploy/images/dragon-q6a/godwit-image-dragon-q6a-hdmi.rootfs.wic.zst`.
 
 `source` changes into the build directory. Before running the next step's
 commands, go back to `os/`:
@@ -72,7 +73,7 @@ storage over USB. **The full steps, with checks and troubleshooting, are in
 ### To a microSD card or USB drive
 
 ```sh
-sudo bmaptool copy agl/build-dragon-q6a/tmp/deploy/images/dragon-q6a/godwit-image-dragon-q6a.rootfs.wic.zst /dev/sdX
+sudo bmaptool copy agl/build-dragon-q6a/tmp/deploy/images/dragon-q6a/godwit-image-dragon-q6a-hdmi.rootfs.wic.zst /dev/sdX
 ```
 
 Replace `/dev/sdX` with the card (check with `lsblk`; everything on it is
@@ -81,7 +82,8 @@ NVMe, eMMC and UFS.
 
 ## 3. First boot
 
-- The Radxa logo shows, then the Godwit HMI comes up full screen on HDMI.
+- The Radxa logo shows, then the TrailCurrent logo, then the Godwit HMI comes
+  up full screen on HDMI.
   It starts before the network, Bluetooth and audio, which follow in the
   background.
 - On first boot `godwit-preinit` makes the data and maps partitions before the
@@ -103,7 +105,7 @@ start with `journalctl -u godwit-hmi -b`.
 
 ## Wiring
 
-The GNSS receiver goes on header pins 1 (3V3), 3 (SDA), 5 (SCL) and 6
+The GNSS receiver, a u-blox NEO-M9N, goes on header pins 1 (3V3), 3 (SDA), 5 (SCL) and 6
 (GND): [../../../DOCS/boards/dragon-q6a/godwit-header-pinout.png](../../../DOCS/boards/dragon-q6a/godwit-header-pinout.png).
 The encoder dials plug into USB ports.
 
@@ -116,7 +118,7 @@ ordinary GPT disk image:
 
 | Partition | Contents |
 |---|---|
-| ESP (vfat, 128 MB) | systemd-boot, kernel `Image`, `qcs6490-radxa-dragon-q6a.dtb` |
+| ESP (vfat, 128 MB) | systemd-boot, kernel `Image`, `qcs6490-radxa-dragon-q6a.dtb` (for a DSI build, the `-dsi-7inch` or `-dsi-10inch` tree) |
 | root (ext4) | AGL root filesystem |
 
 systemd-boot passes the DTB to the kernel. The firmware can only pick a DTB

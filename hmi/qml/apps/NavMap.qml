@@ -32,7 +32,27 @@ MapLibre {
 
     Connections {
         target: Hmi
-        function onMapEase(camera, duration) { map.easeTo(camera, { duration: duration }); }
+        function onMapEase(camera, duration) { map.easeMore(camera, duration); }
+        // Each ease replaces the one before it, whatever that was changing. So
+        // while a zoom, tilt or turn is under way, following carries it along.
+        function onMapFollow(camera) {
+            var left = map.easeEnd - Date.now();
+            if (left > 0 && left <= 1000) map.easeTo(Object.assign({}, map.easing, camera), { duration: Math.max(left, map.followMs) });
+            else map.easeTo(camera, { duration: map.followMs });
+        }
+    }
+    // Long enough to smooth the steps between fixes 40 ms apart, short enough
+    // to keep up with the vehicle
+    readonly property int followMs: 120
+    // The zoom, tilt and turn of the ease under way, and when it ends (ms)
+    property var easing: ({})
+    property double easeEnd: 0
+    function easeMore(camera, duration) {
+        var now = Date.now(), all = Object.assign(now < easeEnd ? Object.assign({}, easing) : {}, camera);
+        easeTo(all, { duration: duration });
+        delete all.center;
+        easing = all;
+        easeEnd = now + duration;
     }
 
     // The route being previewed in search, else the active one
@@ -97,7 +117,7 @@ MapLibre {
         SourceParameter {
             styleId: "godwit-vehicle"
             type: "geojson"
-            property var data: { var p = Hmi.pos(); return { type: "Feature", properties: {},
+            property var data: { var p = Hmi.lastPos; return { type: "Feature", properties: {},
                                                              geometry: { type: "Point", coordinates: [p[1], p[0]] } }; }
             onDataChanged: updateNotify()
         }
@@ -120,6 +140,8 @@ MapLibre {
         target: null
         grabPermissions: PointerHandler.TakeOverForbidden
         onScaleChanged: (delta) => {
+            // The fingers have the zoom now
+            map.easeEnd = 0;
             map.scale(delta, pinch.centroid.position);
             // Only a pinch gives a true zoomLevel: during an ease it lags. Held to
             // the knob's range, or the knob's next click could go the wrong way.

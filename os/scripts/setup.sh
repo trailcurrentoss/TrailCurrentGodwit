@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 # Fetch AGL and create a build directory for one board.
 #
-#   scripts/setup.sh --board BOARD [AGL features...]
+#   scripts/setup.sh --board BOARD --display DISPLAY [AGL features...]
 #
-# BOARD is a folder in boards/ with a board.env (dragon-q6a, rpi-cm5, rpi5-dsi,
+# BOARD is a folder in boards/ with a board.env (dragon-q6a, rpi-cm5, rpi5,
 # recomputer-rk3588, recomputer-rk3576). Its board.env names the Yocto
 # machine, the board's layer and the default AGL features. Boards can share
 # one layer (both reComputers use boards/recomputer-rk).
+#
+# DISPLAY is the screen the image is for:
+#   hdmi        an HDMI screen
+#   dsi-7inch   a 7" 800x480 DSI touch panel like the original Raspberry Pi
+#               Touch Display (Elecrow and others)
+#   dsi-10inch  Waveshare's 10.1-DSI-TOUCH-B
+# docs/displays.md has the parts, the wiring and what has been tested for
+# every board and display. To build for another display, run this again with
+# the same board and the new display: it changes that one setting, and the
+# image for each display keeps its own name.
+#
 # Every board shares one AGL checkout (agl/) and gets its own build directory,
 # agl/build-<machine>, or agl/build-<BUILD_NAME> when board.env sets one
-# (two boards on the same machine, such as rpi-cm5 and rpi5-dsi).
+# (two boards on the same machine, such as rpi-cm5 and rpi5).
 #
 # Then:  source agl/build-<machine or BUILD_NAME>/agl-init-build-env
 #        bitbake godwit-image
@@ -29,19 +40,23 @@ set -euo pipefail
 
 TOP=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ENV_FILE=$TOP/scripts/dev.env
+DISPLAYS="hdmi dsi-7inch dsi-10inch"
 
 boards() { (cd "$TOP/boards" && for b in */board.env; do echo "${b%/board.env}"; done); }
 usage() {
-    sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
     echo
-    echo "Boards: $(boards | tr '\n' ' ')"
+    echo "Boards:   $(boards | tr '\n' ' ')"
+    echo "Displays: $DISPLAYS"
     exit "${1:-0}"
 }
 
 BOARD=""
+DISPLAY_NAME=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --board)   BOARD=${2:-}; shift 2 ;;
+        --board)   [ $# -ge 2 ] || usage 1; BOARD=$2; shift 2 ;;
+        --display) [ $# -ge 2 ] || usage 1; DISPLAY_NAME=$2; shift 2 ;;
         -h|--help) usage ;;
         -*)        echo "unknown option: $1" >&2; usage 1 ;;
         *)         break ;;
@@ -51,6 +66,9 @@ done
 BOARD_DIR=$TOP/boards/$BOARD
 [ -f "$BOARD_DIR/board.env" ] || {
     echo "error: no board '$BOARD'. Boards: $(boards | tr '\n' ' ')" >&2; exit 1; }
+if [ -n "$DISPLAY_NAME" ] && [[ " $DISPLAYS " != *" $DISPLAY_NAME "* ]]; then
+    echo "error: no display '$DISPLAY_NAME'. Displays: $DISPLAYS" >&2; exit 1
+fi
 # shellcheck disable=SC1091
 source "$BOARD_DIR/board.env"
 
@@ -62,6 +80,36 @@ AGL_MANIFEST=${AGL_MANIFEST:-vimba_22.0.0.xml}
 AGL_DIR=${AGL_DIR:-$TOP/agl}
 BUILD_DIR=build-${BUILD_NAME:-$MACHINE}
 FEATURES=${*:-$FEATURES}
+CONF=$AGL_DIR/$BUILD_DIR/conf
+
+# conf/auto.conf holds the display (and the board's name, for the image's file
+# name). BitBake reads it before local.conf.
+write_display() {
+    printf '%s\n' '# Written by scripts/setup.sh --display' \
+        "GODWIT_BOARD = \"$BOARD\"" "GODWIT_DISPLAY = \"$DISPLAY_NAME\"" > "$CONF/auto.conf"
+}
+finish() {
+    echo
+    echo "Build directory ready for the $BOARD_NAME with the $DISPLAY_NAME display:"
+    echo "  source $AGL_DIR/$BUILD_DIR/agl-init-build-env"
+    echo "  bitbake godwit-image"
+    echo "The image will be, in $AGL_DIR/$BUILD_DIR/tmp/deploy/images/$MACHINE:"
+    echo "  godwit-image-$BOARD-$DISPLAY_NAME.rootfs.wic.zst"
+    if [ "$DISPLAY_NAME" != hdmi ] && [ -n "${DISPLAY_NOTE:-}" ]; then
+        printf '\nNOTE: %s\n' "$DISPLAY_NOTE"
+    fi
+}
+
+if [ -z "$DISPLAY_NAME" ]; then
+    # Keep the one this build directory has
+    DISPLAY_NAME=$(sed -n 's/^GODWIT_DISPLAY = "\(.*\)"$/\1/p' "$CONF/auto.conf" 2>/dev/null || true)
+    [ -n "$DISPLAY_NAME" ] || { echo "error: choose a display with --display: $DISPLAYS" >&2; exit 1; }
+elif [ -f "$CONF/local.conf" ] && [ "${AGL_SETUP_FORCE:-0}" != 1 ]; then
+    # Already set up: only the display changes
+    write_display
+    finish
+    exit 0
+fi
 
 # First interactive run: ask for shared locations and offer to save them
 if [ ! -f "$ENV_FILE" ] && [ -t 0 ] && [ -z "${AGL_DL_DIR+x}${AGL_SSTATE_DIR+x}${AGL_REPO_SEED+x}" ]; then
@@ -138,7 +186,5 @@ if [ "$NEW" = 1 ] || [ "${#FORCE[@]}" -gt 0 ] || [ ! -f conf/site.conf ]; then
     } > conf/site.conf
 fi
 
-echo
-echo "Build directory ready for the $BOARD_NAME: $AGL_DIR/$BUILD_DIR"
-echo "  source $AGL_DIR/$BUILD_DIR/agl-init-build-env"
-echo "  bitbake godwit-image"
+write_display
+finish

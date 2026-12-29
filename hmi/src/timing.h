@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QList>
 #include <QObject>
 #include <QQmlEngine>
 #include <QTimer>
@@ -9,7 +10,7 @@
 // Timing for the Track app: laps on a road course or oval, 0-60 mph, and the
 // quarter mile.
 //
-// Positions come from QML (setFix, from Gnss) about once a second, so every
+// Positions come from QML (setFix, from Gnss) 25 times a second. Every
 // event is interpolated between fixes: a lap ends where the line from one fix
 // to the next crosses the start/finish line, at the matching fraction of the
 // time between them; a speed or a distance is reached where the speed or the
@@ -19,7 +20,7 @@
 //
 // setImu takes the head unit IMU's lateral and longitudinal g (BNO055). Until
 // it reports, g-force, peak g and reaction time are unknown, and a launch is
-// found from GNSS speed alone.
+// found from GNSS speed alone: the speed's climb, run back to zero.
 class Timing : public QObject
 {
     Q_OBJECT
@@ -152,6 +153,7 @@ private:
     QString m_track;
     QVariantList m_gate, m_sectorGates;
     Fix m_prev;
+    QList<Fix> m_recentFixes;      // the last few seconds, to look back for a launch
     double m_mph = 0;
     double m_monoMinusUtc = 0;     // monotonic ms minus GNSS UTC ms, at the last fix
     QElapsedTimer m_mono;

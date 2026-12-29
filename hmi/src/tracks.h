@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QQmlEngine>
@@ -102,8 +103,10 @@ private:
     QVariantMap m_detail;            // the chosen track, as stored
     QVariantList m_car;
     bool m_seen = false;   // m_lat/m_lon hold a real position
+    QElapsedTimer m_sinceHere;
     QString m_here;
     bool m_fix = false;
     double m_lat = 0, m_lon = 0;
+    double m_sortLat = 0, m_sortLon = 0;   // where the nearest-first list was sorted
     mutable QHash<QString, QVariantList> m_fences;
 };

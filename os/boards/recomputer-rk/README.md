@@ -79,11 +79,11 @@ TrailCurrent earns a small commission, at no extra cost to you):
 
 | | reComputer RK3588 | reComputer RK3576 |
 |---|---|---|
-| Screen | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). | A 7" 800 × 480 DSI touch screen (Elecrow), or HDMI. See [The DSI touch screen](#the-dsi-touch-screen). |
+| Screen | HDMI, a 7" DSI panel or Waveshare's 10.1" DSI panel. See [Choosing a display](../../docs/displays.md). | HDMI, a 7" DSI panel or Waveshare's 10.1" DSI panel. See [Choosing a display](../../docs/displays.md). |
 | Graphics driver | panthor, with Mesa's panfrost driver | panfrost |
 | Language models | Qwen3 1.7B for commands and Qwen3 4B for questions, on the NPU (all 3 cores); [chosen per build or box](#choosing-the-models-and-how-much-memory-to-buy) | Qwen3 1.7B on the NPU, both NPU cores |
-| CAN bus | None yet. The 40-pin header has no CAN pins; a CAN HAT is planned. | Two CAN FD ports on the 40-pin header (pins 11/13 and 38/40). Each needs a 3.3 V CAN transceiver; [`EDA/rk3576-can-i2c-breakout`](../../../EDA/rk3576-can-i2c-breakout/) has both, plus I2C connectors for the GPS and IMU. |
-| GPS (GNSS) | I2C3 on header pins 3 and 5, as `/dev/gnss-i2c` | I2C3 on header pins 3 and 5, as `/dev/gnss-i2c` |
+| CAN bus | None yet. The 40-pin header has no CAN pins; a CAN HAT is planned. | Two CAN ports on the 40-pin header (pins 11/13 and 38/40), classic CAN only with this kernel. Each needs a 3.3 V CAN transceiver; [`EDA/rk3576-can-i2c-breakout`](../../../EDA/rk3576-can-i2c-breakout/) has both, plus I2C connectors for the GPS and IMU. |
+| GPS (GNSS) | u-blox NEO-M9N on I2C3, header pins 3 and 5, as `/dev/gnss-i2c` | u-blox NEO-M9N on I2C3, header pins 3 and 5, as `/dev/gnss-i2c` |
 | Wi-Fi and Bluetooth | AIC8800D80. Bluetooth is on serial port `ttyS6`. | AIC8800D80. Bluetooth is on serial port `ttyS4`. |
 | Debug console | Header pins 8 (TX) and 10 (RX) at 1,500,000 baud, as `ttyFIQ0` | `ttyFIQ0` at 1,500,000 baud; the header pins are still to be confirmed |
 
@@ -96,8 +96,9 @@ TrailCurrent earns a small commission, at no extra cost to you):
 - An M.2 2280 NVMe drive (not SATA) and a USB NVMe enclosure, to write the
   drive from the build computer.
 - A 9-19 V DC supply. The 12 V adapter in the box is fine on the bench.
-- A screen: HDMI, or the 7" DSI touch screen. Touch and the
-  USB dials control the HMI, as on the other boards.
+- A screen: HDMI, a 7" DSI panel or Waveshare's 10.1-DSI-TOUCH-B.
+  [Choosing a display](../../docs/displays.md) has the parts and the wiring for
+  each. Touch and the USB dials control the HMI, as on the other boards.
 - An Ethernet cable to the network, for SSH.
 
 ### 1. Build the image
@@ -106,13 +107,15 @@ Prepare the build computer once, as [the OS guide](../../README.md) describes.
 Then:
 
 ```sh
-scripts/setup.sh --board recomputer-rk3588      # or recomputer-rk3576
+# or recomputer-rk3576, and hdmi, dsi-7inch or dsi-10inch
+scripts/setup.sh --board recomputer-rk3588 --display dsi-7inch
 source agl/build-recomputer-rk3588/agl-init-build-env
 bitbake godwit-image
 ```
 
 The image lands in
-`agl/build-recomputer-rk3588/tmp/deploy/images/recomputer-rk3588/`.
+`agl/build-recomputer-rk3588/tmp/deploy/images/recomputer-rk3588/`, named
+`godwit-image-recomputer-rk3588-<display>.rootfs.wic.zst`.
 
 Without a language model the image still builds and works. The voice assistant
 then understands only the phrases the HMI knows itself. To include the model,
@@ -141,12 +144,12 @@ sudo boards/recomputer-rk/flash-recomputer.sh --check
 Then write it. **Everything on the drive is erased.**
 
 ```sh
-sudo boards/recomputer-rk/flash-recomputer.sh --board recomputer-rk3588 --device /dev/sdX
+sudo boards/recomputer-rk/flash-recomputer.sh --board recomputer-rk3588 --display dsi-7inch --device /dev/sdX
 ```
 
 The script shows the drive and the image file and asks before it writes. Check
-the `Image:` line names the right board: an RK3588 image does not start on an
-RK3576, and the other way round. Then eject the drive:
+the `Image:` line names the right board and display: an RK3588 image does not
+start on an RK3576, and the other way round. Then eject the drive:
 
 ```sh
 udisksctl power-off -b /dev/sdX
@@ -196,11 +199,11 @@ confirmed so far.
 | NPU driver | `cat /sys/kernel/debug/rknpu/version` shows 0.9.8 | Works on both |
 | Language model | `curl 127.0.0.1:11434/` answers with `"runtime": "rkllm"`. A spoken request gets an answer in a few seconds, and `cat /sys/kernel/debug/rknpu/load` shows the NPU busy while the processor stays mostly idle. | Works on both. Spoken commands and spoken questions answered end to end on both boxes (5 Dec 2026). Speeds in [Bench tests](#bench-tests-5-december-2026). |
 | Wake word and speech to text | Say "Hey Peregrine" and a request; `journalctl -u godwit-hmi` shows `godwit.wake: heard` and `godwit.dictation: heard` | Works on both (5 Dec 2026). The RK3588 with a USB mic (Jabra Speak 410, Logitech C920); the RK3576 through its own jack. See [Microphones](#microphones). |
-| GPS | `i2cdetect -y 3` shows the receiver at 0x20, and `/dev/gnss-i2c` exists | To check |
+| GPS | `i2cdetect -y 3` shows the receiver at 0x42, and `/dev/gnss-i2c` exists | Works on the RK3576: position on the map (29 Dec 2026). To check on the RK3588 |
 | Audio | The ES8311 card appears in `wpctl status`; then a rule makes it the default speaker and mic | The ES8311 is the default speaker and mic on both (5 Dec 2026). A USB mic, when plugged in, becomes the default mic instead. The jack's mic level is still to be tuned (see [Not done yet](#not-done-yet)). |
 | Bluetooth | `aic8800-bt.service` is running and `hci0` exists | To check |
 | Clock | `/dev/rtc0` is the PCF8563 and keeps time with the power off | Not on the RK3588 tested: after a cold start the kernel logs `rtc-pcf8563 6-0051: hctosys: unable to read the hardware clock`, so the clock starts at the image's build date until the network sets it. Possibly no backup battery fitted. RK3576 to check. |
-| CAN (RK3576) | Both ports show in Settings › CAN with a transceiver fitted | To check |
+| CAN (RK3576) | Both ports show in Settings › CAN Buses with a transceiver fitted | CAN_0 works at 500 kbit/s with an SN65HVD230 transceiver (29 Dec 2026). CAN_1 starts, but has not been tried on a bus. |
 | DSI screen and touch | `cat /sys/class/drm/card0-DSI-1/status` says `connected`, and `/proc/bus/input/devices` lists `generic ft5x06` | Works on both: picture at 800 × 480 and touch (RK3576 3 Dec 2026, RK3588 4 Dec 2026), and pinch-zoom on the map |
 
 ## The DSI touch screen
@@ -230,9 +233,7 @@ file:
 | DSI | DSI0, through MIPI DC-PHY0, fed by video port 3 | DSI, fed by video port 2 |
 | I2C | I2C4 (pins M1), shared with the box's EEPROM at 0x57 | I2C0 (pins M1) |
 
-The `recomputer-dsi-7inch` feature turns this on. It is in both boxes' default
-features (`boards/recomputer-rk3588/board.env` and
-`boards/recomputer-rk3576/board.env`).
+Build with `--display dsi-7inch` for this screen.
 
 ### Fixed: display errors on the RK3588 (6 Dec 2026)
 
@@ -302,13 +303,23 @@ or not tested:
   the patch. It shows no `POST_BUF_EMPTY` errors with this screen (checked
   6 Dec 2026).
 
-**Use it only with the screen connected.** With the feature on and no screen
-plugged in, the display system waits for the screen and HDMI does not come on
-either. For a box that only uses HDMI, build without the feature:
+**Use a DSI image only with its screen connected.** With no panel plugged in,
+the display system waits for it and HDMI does not come on either. For an HDMI
+screen, build with `--display hdmi`.
 
-```sh
-scripts/setup.sh --board recomputer-rk3576 agl-demo agl-devel godwit   # or recomputer-rk3588
-```
+### The Waveshare 10.1" panel
+
+Build with `--display dsi-10inch` for Waveshare's
+[10.1-DSI-TOUCH-B](https://www.waveshare.com/wiki/10.1-DSI-TOUCH-B)
+(720 x 1280, turned to landscape by the HMI). Power, ribbon direction and
+changing the display of a flashed box are in
+[Choosing a display](../../docs/displays.md).
+
+**Status:** picture and touch work on the RK3576. Not yet tested on the RK3588,
+which uses the same drivers and settings. The drivers come from Raspberry Pi's
+kernel, with one change: this panel runs in DSI burst mode, because with the
+original settings the RK3576 showed only a white screen
+(`0003-drm-panel-add-waveshare-dsi-touch-panels.patch`).
 
 ## The models on these boards
 
@@ -729,13 +740,14 @@ Details in
 | Kernel | `linux-recomputer-rk`, Linux 6.1 from Rockchip, through Armbian's `linux-rockchip` tree (branch `rk-6.1-rkr7.2`), at the commit Seeed's own Yocto layer uses. It has the NPU driver. Seeed's board device trees and console patches are in `files/seeed/` (MIT licence). |
 | U-Boot (SPI flash) | Not part of the image. `u-boot/` rebuilds Seeed's U-Boot with NVMe first, a 100 ms wait after the PCIe link, and on the RK3588 no USB-stick scan and only the NVMe's PCIe slot; written once per box ([u-boot/README.md](u-boot/README.md)). The kernel's `CONFIG_PSTORE_BOOT_LOG` shows U-Boot's log in `/sys/fs/pstore`. |
 | Device tree | `<soc>-recomputer-<soc>-godwit.dts` adds Godwit's changes to Seeed's tree: panthor on the RK3588, I2C3 for GPS, and the RK3576's two CAN ports on the header. |
-| Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` from `files/wic`) and the system on partition 2. The first 16 MB stay empty. |
+| Drive layout | `recomputer-rk.wks.in`: a GPT disk with a FAT boot partition 1 (kernel, device tree, `extlinux.conf` written by `recomputer-rk-boot.bbclass`) and the system on partition 2. The first 16 MB stay empty. |
 | Graphics | Mesa with panfrost (`mesa.bbappend`). Panthor's firmware comes from `linux-firmware-mali-csffw-arch108`. |
 | Screen | `godwit-kms-config` (in meta-godwit) points the HMI at the card the screen is on. On these boxes the graphics chip is a separate card. |
-| DSI screen | The `recomputer-dsi-7inch` feature adds `<soc>-recomputer-dsi-7inch.dtsi` to the box's device tree. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. On the RK3588, `0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch` aligns the DSI horizontal timing to 4 pixels, which stops the `POST_BUF_EMPTY` errors ([details](#fixed-display-errors-on-the-rk3588-6-dec-2026)). |
+| Boot screen | The TrailCurrent logo, drawn by the kernel from [`os/boot-logo`](../../boot-logo/), until the HMI starts. `loglevel=3` in `extlinux.conf` keeps all but critical kernel messages off the screen, and `godwit-console` removes the login prompt. The journal and the serial login are unchanged. |
+| DSI screen | `--display` picks one of three device trees: the box's own for HDMI, or the same tree with `<soc>-recomputer-dsi-7inch.dtsi` or `<soc>-recomputer-dsi-10inch.dtsi` added. The kernel has the screen's drivers, and `0001-input-edt-ft5x06-poll-without-an-interrupt.patch` (from Raspberry Pi's kernel) lets the touch driver work without an interrupt line. On the RK3588, `0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch` aligns the DSI horizontal timing to 4 pixels, which stops the `POST_BUF_EMPTY` errors ([details](#fixed-display-errors-on-the-rk3588-6-dec-2026)). |
 | Wi-Fi and Bluetooth | AIC8800D80 recipes copied from Seeed's layer. `aic8800-bt.service` attaches Bluetooth. |
 | GPS | A udev rule makes `/dev/gnss-i2c` for the receiver on I2C3. |
-| CAN | On the RK3576, the chip's own CAN FD controllers, named for Settings › CAN by `can-ports-rk3576`. |
+| CAN | On the RK3576, the chip's own CAN controllers, named for Settings › CAN Buses by `can-ports-rk3576`. The chip can do CAN FD, but the driver in this kernel version cannot. |
 | Language models | `rkllm-runtime` (Rockchip's `librkllmrt.so`), `godwit-llm-model` (the converted models: the command model, and the question model when the build has one, with `models.env` naming them; chosen by `GODWIT_RKLLM_MODEL` and `GODWIT_RKLLM_CONVERSE_MODEL`, see [Choosing the models](#choosing-the-models-and-how-much-memory-to-buy)) and `godwit-llm` (the service, with `GODWIT_LLM_BACKEND=rkllm` and `GODWIT_LLM_TEMPLATE=qwen3`, reading `models.env` and then `/data/llm/models.env`). Rockchip's runtime finds the NPU through its `/dev/dri/card*` node, which belongs to `video`; `60-godwit-rknpu.rules` hands just the NPU's card node to `render`, so the service doesn't get the display's node too. |
 | perf | Left out: the profiler from this Yocto release does not build against a 6.1 kernel. |
 

@@ -11,4 +11,4 @@ part /boot --source bootimg_partition --sourceparams="loader=u-boot" --fstype=vf
 
 part / --source rootfs --fstype=ext4 --label root --align 1024 --use-uuid --uuid 2796C775-357E-4814-AFF6-623A65CF452C --part-name root
 
-bootloader --ptable gpt --configfile="extlinux-${MACHINE}.conf"
+bootloader --ptable gpt --configfile="${RECOMPUTER_EXTLINUX}"

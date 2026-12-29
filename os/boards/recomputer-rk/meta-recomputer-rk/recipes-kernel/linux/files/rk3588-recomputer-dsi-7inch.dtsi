@@ -2,8 +2,9 @@
 /*
  * A 7" 800x480 DSI touch panel that works like the original Raspberry Pi
  * Touch Display (such as Elecrow's), on the reComputer RK3588's 22-pin DSI
- * connector. Added to Godwit's device tree by the recomputer-dsi-7inch
- * feature.
+ * connector. The kernel recipe builds it into a device tree of its own,
+ * rk3588-recomputer-rk3588-godwit-dsi-7inch.dtb, which an image built with
+ * --display dsi-7inch boots.
  *
  * The connector is wired to DSI0 (through MIPI DC-PHY0) and I2C4 (pins M1),
  * as in Seeed's recomputer-rk3588-devkit-raspi-7inch-touchscreen overlay,

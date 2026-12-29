@@ -100,8 +100,7 @@ J2 (GNSS) and J3 (IMU) share I2C3, which the reComputer exposes as
 - No pull-up resistors are fitted. The reComputer already has 2.2 kΩ pull-ups
   to 3V3 on I2C3 (R21 and R22).
 - The BNO055 uses address 0x28 (0x29 with its ADR pin high). It does not clash
-  with the GNSS receiver: the DFRobot module is at 0x20 and u-blox receivers
-  are at 0x42.
+  with the GNSS receiver, a u-blox NEO-M9N at 0x42.
 - Everything on the bus must use **3.3 V logic**.
 
 ## Milling files

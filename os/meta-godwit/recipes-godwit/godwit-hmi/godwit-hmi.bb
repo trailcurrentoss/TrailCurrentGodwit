@@ -102,6 +102,7 @@ RDEPENDS:${PN} = " \
     godwit-map-style \
     godwit-tracks \
     godwit-clock \
+    godwit-display \
     godwit-hostname \
     godwit-can \
     trailcurrent-dbc \

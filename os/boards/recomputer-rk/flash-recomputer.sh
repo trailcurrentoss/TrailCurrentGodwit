@@ -13,6 +13,8 @@
 # Options:
 #   --board BOARD   recomputer-rk3588 or recomputer-rk3576 (FLASH_BOARD);
 #                   takes the newest image from that board's build
+#   --display NAME  take the newest build for this display: hdmi, dsi-7inch or
+#                   dsi-10inch (default: the newest build of any)
 #   --image FILE    .wic, .wic.bz2, .wic.xz or .wic.zst instead (FLASH_IMAGE)
 #   --device DEV    the drive to write, a USB disk (FLASH_DEVICE). Without
 #                   it, the USB disks are listed and you are asked for one.
@@ -23,6 +25,7 @@ set -euo pipefail
 TOP=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 
 BOARD=${FLASH_BOARD:-}
+DISPLAY_NAME=""
 IMAGE=${FLASH_IMAGE:-}
 DEVICE=${FLASH_DEVICE:-}
 CHECK=0
@@ -30,11 +33,12 @@ ASSUME_YES=0
 
 die() { echo "error: $*" >&2; exit 1; }
 
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --board)   BOARD=${2:-};  shift 2 ;;
+        --display) DISPLAY_NAME=${2:-}; shift 2 ;;
         --image)   IMAGE=${2:-};  shift 2 ;;
         --device)  DEVICE=${2:-}; shift 2 ;;
         --check)   CHECK=1; shift ;;
@@ -65,9 +69,9 @@ if [ -z "$IMAGE" ]; then
         *)  die "unknown board '$BOARD': recomputer-rk3588 or recomputer-rk3576" ;;
     esac
     DEPLOY=$TOP/agl/build-$BOARD/tmp/deploy/images/$BOARD
-    IMAGE=$(ls -t "$DEPLOY"/godwit-image-"$BOARD"*.wic* 2>/dev/null \
+    IMAGE=$(ls -t "$DEPLOY"/godwit-image-"$BOARD"*"${DISPLAY_NAME:+-$DISPLAY_NAME}".rootfs*.wic* 2>/dev/null \
             | grep -Ev '\.(bmap|sha256sum)$' | head -1 || true)
-    [ -n "$IMAGE" ] || die "no godwit-image in $DEPLOY; build it, or pass --image"
+    [ -n "$IMAGE" ] || die "no godwit-image${DISPLAY_NAME:+ for $DISPLAY_NAME} in $DEPLOY; build it, or pass --image"
 fi
 [ -f "$IMAGE" ] || die "image not found at $IMAGE"
 # The deploy directory's unversioned names are symlinks, which zstd and xz

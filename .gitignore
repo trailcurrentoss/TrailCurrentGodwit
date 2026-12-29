@@ -1,6 +1,7 @@
 # AGL source checkout (fetched by os/scripts/setup.sh with repo)
 /os/agl/
-/os/tools/
+# The repo tool that setup.sh downloads
+/os/tools/repo
 # Per-user build settings (see os/scripts/dev.env.example)
 /os/scripts/dev.env
 /os/setup.log
@@ -14,6 +15,13 @@ tmp/
 *.wic
 *.wic.zst
 *.wic.bmap
+*.img
+*.img.*
+*.rpm
+
+# Converted language models: gigabytes each, made or downloaded per developer
+*.rkllm
+*.gguf
 
 # Desktop builds of the HMI
 /build/

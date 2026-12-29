@@ -11,6 +11,9 @@ Q_LOGGING_CATEGORY(lcTiming, "godwit.timing")
 namespace {
 constexpr double MsPerMph = 0.44704;          // metres a second in one mph
 constexpr double LaunchMph = 2.0;             // moving faster than this is a launch
+constexpr double RestMph = 0.5;               // slower than this is standing still: GNSS speed is never quite zero
+constexpr double LaunchLookBackMs = 3000;     // a launch began at most this long before it was noticed
+constexpr double TraceStepS = 0.1;            // a run's trace keeps a point this often
 constexpr double AbortMph = 5.0;              // a 0-60 run that slows below this was abandoned
 constexpr double ImuLaunchG = 0.15;           // the IMU sees a launch above this
 constexpr double MinLineGapMs = 5000;         // the same line crossed again within this is noise
@@ -309,6 +312,11 @@ void Timing::addTrace(const Fix &b)
     if (trace.isEmpty())
         trace << QVariant(QVariantList { 0.0, 0.0 });
     const double s = (b.t - m_launch) / 1000;
+    // The newest point always shows; it makes way for the next until it is a
+    // step on from the one before it
+    if (trace.size() > 1
+        && trace.last().toList().value(0).toDouble() - trace.at(trace.size() - 2).toList().value(0).toDouble() < TraceStepS - 0.005)
+        trace.removeLast();
     if (s > 0)
         trace << QVariant(QVariantList { std::round(s * 1000) / 1000, std::round(b.mph * 10) / 10 });
     m_live["trace"] = trace;
@@ -329,14 +337,19 @@ void Timing::setImu(double lateralG, double accelG)
 
 void Timing::setFix(double lat, double lon, double mph, bool fix, double utcMs)
 {
+    // Nothing can be timed by a fix that does not know its own time
+    fix = fix && std::isfinite(utcMs);
     m_mph = fix ? mph : 0;
     if (!fix) {
         m_prev.ok = false;
+        m_recentFixes.clear();
         emit tick();
         return;
     }
     m_monoMinusUtc = m_mono.elapsed() - utcMs;
     const Fix b { lat, lon, mph, utcMs, true };
+    while (!m_recentFixes.isEmpty() && (m_recentFixes.first().t < b.t - LaunchLookBackMs || m_recentFixes.last().t >= b.t))
+        m_recentFixes.removeFirst();
     if (m_mode == "laps" && m_state == "running" && m_sessionStart <= 0)
         m_sessionStart = b.t;
     if (m_prev.ok && b.t > m_prev.t) {
@@ -348,6 +361,7 @@ void Timing::setFix(double lat, double lon, double mph, bool fix, double utcMs)
             quarterFix(m_prev, b);
     }
     m_prev = b;
+    m_recentFixes.append(b);
     emit tick();
 }
 
@@ -414,6 +428,16 @@ double Timing::launchTime(const Fix &a, const Fix &b) const
     // The IMU saw it
     if (m_live.contains("imuLaunch"))
         return m_live.value("imuLaunch").toDouble() - m_monoMinusUtc;
+    // Several fixes pass before the car is fast enough to be sure it is off.
+    // The speed since it last stood still is a line; it left where that line
+    // comes down to zero.
+    for (auto r = m_recentFixes.crbegin(); r != m_recentFixes.crend(); ++r) {
+        if (r->mph > RestMph)
+            continue;
+        if (b.t - r->t > 1.5 * (b.t - a.t))
+            return std::clamp(b.t - b.mph / (b.mph - r->mph) * (b.t - r->t), r->t - 500, b.t);
+        break;
+    }
     const double va = a.mph * MsPerMph, vb = b.mph * MsPerMph;
     if (va > LaunchMph * MsPerMph) {
         // Already rolling at A: back along the same acceleration to zero
@@ -470,6 +494,9 @@ void Timing::quarterFix(const Fix &a, const Fix &b)
         if (m_tree < 4)
             m_live["red"] = true;
         m_tree = m_tree < 4 ? 5 : 4;
+        // What it covered before the fix this move starts from
+        if (a.t > m_launch)
+            m_dist = 0.5 * a.mph * MsPerMph * (a.t - m_launch) / 1000;
         setState("running");
     }
     const double ta = std::max(a.t, m_launch), va = (a.t < m_launch ? 0 : a.mph) * MsPerMph;

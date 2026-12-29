@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Waveshare's 10.1-DSI-TOUCH-B (720x1280, portrait) on the reComputer
+ * RK3588's 22-pin DSI connector. The kernel recipe builds it into a device
+ * tree of its own, rk3588-recomputer-rk3588-godwit-dsi-10inch.dtb, which
+ * an image built with --display dsi-10inch boots.
+ *
+ * The panel has two parts on the connector's I2C bus (I2C4, pins M1):
+ *   0x45  the panel's microcontroller: power, resets and backlight, used as
+ *         a GPIO controller by the panel and touch drivers
+ *   0x5d  the Goodix GT9271 touch controller. The connector has no touch
+ *         interrupt line, so the goodix driver polls it.
+ * Settings as in Raspberry Pi's vc4-kms-dsi-waveshare-panel-v2 overlay with
+ * 10_1_inch_b, which runs the panel on two lanes. The panel is not powered by
+ * the ribbon: it needs 5 V and GND from the 40-pin header.
+ *
+ * With this in the device tree and no panel connected, HDMI may stay dark
+ * as well.
+ */
+
+#include <dt-bindings/gpio/gpio.h>
+
+&i2c4 {
+	status = "okay";
+
+	display_mcu: display-mcu@45 {
+		compatible = "waveshare,touchscreen-panel-regulator";
+		reg = <0x45>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		enable-gpio = <&display_mcu 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	touchscreen@5d {
+		compatible = "goodix,gt9271";
+		reg = <0x5d>;
+		reset-gpio = <&display_mcu 9 GPIO_ACTIVE_HIGH>;
+		touchscreen-inverted-y;
+	};
+};
+
+&dsi0 {
+	status = "okay";
+
+	dsi_10inch_panel: panel@0 {
+		compatible = "waveshare,10.1-dsi-touch-b";
+		reg = <0>;
+		reset-gpio = <&display_mcu 1 GPIO_ACTIVE_HIGH>;
+		iovcc-gpio = <&display_mcu 4 GPIO_ACTIVE_HIGH>;
+		avdd-gpio = <&display_mcu 0 GPIO_ACTIVE_HIGH>;
+		backlight = <&display_mcu>;
+
+		port {
+			dsi_10inch_panel_in: endpoint {
+				remote-endpoint = <&dsi0_out_10inch_panel>;
+			};
+		};
+	};
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@1 {
+			reg = <1>;
+
+			dsi0_out_10inch_panel: endpoint {
+				remote-endpoint = <&dsi_10inch_panel_in>;
+			};
+		};
+	};
+};
+
+/* DSI0's PHY. In this kernel the mipi_dcphy0 label (used by Seeed's overlay)
+ * is a dummy node; the PHY itself is mipidcphy0. */
+&mipidcphy0 {
+	status = "okay";
+};
+
+/* Video port 3 feeds DSI0; the HDMI and DP ports keep 0 to 2 */
+&dsi0_in_vp2 {
+	status = "disabled";
+};
+
+&dsi0_in_vp3 {
+	status = "okay";
+};
+
+&route_dsi0 {
+	status = "okay";
+	connect = <&vp3_out_dsi0>;
+};

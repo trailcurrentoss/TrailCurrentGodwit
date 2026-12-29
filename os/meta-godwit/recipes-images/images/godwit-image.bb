@@ -6,6 +6,20 @@ LICENSE = "MIT"
 
 require recipes-platform/images/agl-image-minimal.bb
 
+# One image per display, named after the board and the display. scripts/setup.sh
+# --display sets it (meta-godwit's layer.conf explains the values).
+IMAGE_MACHINE_SUFFIX = "-${GODWIT_BOARD}-${GODWIT_DISPLAY}"
+# Keep the images of a board's other displays in the deploy folder: without a
+# list of its own per display, each build would delete the one before
+SSTATE_MANFILEPREFIX:append = "-${GODWIT_DISPLAY}"
+python () {
+    display = d.getVar('GODWIT_DISPLAY')
+    if display not in d.getVar('GODWIT_DISPLAYS').split():
+        raise bb.parse.SkipRecipe('GODWIT_DISPLAY is "%s"; choose a display with '
+            'scripts/setup.sh --board BOARD --display DISPLAY (%s)'
+            % (display, ', '.join(d.getVar('GODWIT_DISPLAYS').split())))
+}
+
 # Every package's license text and the package/license manifest, under
 # /usr/share/common-licenses; Settings > System > About & Legal points there
 COPY_LIC_MANIFEST = "1"
@@ -74,3 +88,7 @@ IMAGE_INSTALL:append = " \
     wireplumber-policy-config-agl \
     ${@bb.utils.contains('DISTRO_FEATURES', 'agl-devel', 'packagegroup-pipewire-tools alsa-utils', '', d)} \
 "
+
+# The kernel shows the logo until the HMI starts, so no login prompt on the
+# screen
+IMAGE_INSTALL:append = " godwit-console"

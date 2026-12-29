@@ -27,10 +27,14 @@ straight onto the fascia instead of a double-DIN unit. See
 | `cam/CenterStack_sheet1_nest.dxf` | The same nest as a 1:1 DXF, for other CAM software such as Estlcam. Layers: `CUT`, `RECESS`, `SHEET` |
 | `cam/nest.svg` | Where each part lies on the sheet |
 | `../exports/Godwit_CenterStack.step` | The assembled stand, without the enclosure |
+| `GodwitDialHousing.FCStd` | A 3D-printed alternative to the CrowPanel dial plate, with the cradles from the printed desk enclosure. See [Printed dial housing](#printed-dial-housing) |
+| `../exports/Godwit_DialHousing.step`, `.stl` | The printed dial housing, ready to slice |
 | `GodwitCenterStackDSI.FCStd` | The Waveshare 10.1" panel variant: model, assembly with the panel and a Pi 5 envelope fitted, and its CAM job |
 | [`cam/CenterStackDSI_sheet1__1of1_T4-Makera-1-8in-O-flute-25mm__MAKITA-dial2.nc`](cam/) | **Panel variant:** the whole sheet with the same ⅛ in O-flute, screw holes included |
 | `cam/CenterStackDSI_sheet1_nest.dxf`, `cam/nest_dsi.svg` | Its nest, as for the double-DIN stand |
 | `../exports/Godwit_CenterStack_DSI.step` | The panel variant assembled, without the panel |
+| `GodwitCenterStackCase.FCStd` | A 3D-printed two-tier case for the panel variant: RK3576 on top, amplifier below. See [Printed case](#printed-case-for-the-rk3576-and-the-amplifier) |
+| `../exports/Godwit_CenterStackCase_*.step`, `.stl` | Its three parts (Lower, Upper, Lid), ready to slice |
 
 ## Sizes
 
@@ -178,6 +182,41 @@ faces.
 
 Route both dial cables back through the open back to the enclosure's dial
 USB-A mount (a USB-A to USB-C cable for each dial).
+
+### Printed dial housing
+
+`GodwitDialHousing.FCStd` is a printed plate that takes the place of the
+CrowPanel dial plate. It is the same 218 × 114 mm outline, with the same
+four bolt holes at ±100 × ±48 mm from the centre of the climate opening.
+The dials sit at ±52 mm, centred in the opening as on the plywood plate.
+
+Each dial sits in a cradle copied from the printed desk enclosure
+(`../TrailCurrentGodwitEnclosure.FCStd`, features `Enc_Cradle*`,
+`Enc_Bore*` and `EncPlate_Holes`), which has been printed and fitted:
+
+| | |
+|---|---|
+| Bore | Ø47, from the front face back to the lip, 12.9 mm deep |
+| Cradle tube | Ø54 outside, ending 14.9 mm behind the front face |
+| Back lip | 2 mm. It stops the dial and leaves the back open: three 4.5 × 7.84 windows for the MX1.25 sockets (USB, UART, I2C), a 2.65 × 12.4 slot for the FPC connector, two Ø3.35 holes over RESET and BOOT, and two Ø2.5 holes for the back screws |
+| Plate | 4 mm. The desk enclosure's face was 3 mm; the bore and lip are measured from the front face, so the dial sits exactly as it did there |
+| Bolt holes | Ø6.5, which takes M5 or M6 |
+
+A 2 mm, 45° foot joins each tube to the plate.
+
+**Printing.** Print it face down: the plate on the bed, the cradles
+upward. The lips bridge the 47 mm bores, as they did on the desk
+enclosure.
+
+**Fitting.** Bolt the housing behind the climate opening with the same
+4 × M5 × 20 bolts, washers and nyloc nuts as the plywood plate. Push each
+dial into its bore from the front until it stops on the lip. Then plug
+the cables in through the lip windows.
+
+Every size is in the housing's own `Design` sheet. The stand values
+(`cl_ap_w`, `cl_ap_h`, `pl_lip`, `dial_x`) are copied from this stand's
+sheet, and the cradle values (`enc_*`, `lip_t`) from the desk enclosure's.
+If either source changes, change them here too.
 
 ## Changing it
 
@@ -336,8 +375,68 @@ are in the **Design** sheet as the `dsp_*` rows.
    through the open back with a long, thin screwdriver (about 250 mm).
 3. **Mount the Pi** on the panel's back with the four M2.5 × 25 pillars that
    come with it. Connect the DSI cable as in
-   [`os/boards/rpi5-dsi/README.md`](../../os/boards/rpi5-dsi/README.md).
+   [`os/boards/rpi5/README.md`](../../os/boards/rpi5/README.md).
    Route power, the dial cables and the CAN cables in through the open back.
+
+### Printed case for the RK3576 and the amplifier
+
+`GodwitCenterStackCase.FCStd` is a 3D-printed, two-tier case that stands on
+the base inside the panel variant. The reComputer RK3576 rides on top, high
+enough for a 150 mm ribbon to reach the panel. The lower tier has mounts for
+the amplifier, which can be fitted later. The case doesn't touch the stand's
+sides, so it fits stands cut from 5.2 mm and 12.2 mm sheet.
+
+![The case with the RK3576 and the amplifier fitted](images/stand_case_iso.png)
+
+| Part | Size (mm) | What it does |
+|---|---|---|
+| Lower | 180 × 124 × 182 | Screws to the plywood base and holds the amplifier. Openings on all four sides let in air and cables. |
+| Upper | 148 × 132 × 54 | Drops onto two front pins on the lower tier. Two rear screws hold it down. It carries the RK3576, ports facing the open back. |
+| Lid | 148 × 103 × 3 | Optional cover, with slots over the heatsink fan |
+
+**Check the ribbon before you print.** Hold the board with its underside
+185 mm above the plywood base, ports to the back, and plug the ribbon into
+the connector marked `J7 DSI` and into the panel. It needs one 45° fold. The
+route is about 125 mm, worked out from photographs and drawings, so it is
+an estimate. If the ribbon is tight or slack, change `Design.brd_z` and both
+tiers follow. Raising it brings the lid closer to the panel. Check which
+side the ribbon's contacts face at both ends too.
+
+**Printing.** Print every part as exported: the lower tier on its floor,
+the upper tier on the underside of its deck, and the lid flat. None of them
+is designed to need supports. The lower tier needs 182 mm of build height.
+
+**Screws.** The case takes self-tapping screws straight into the plastic,
+with no inserts:
+
+| Where | Qty | Screw |
+|---|---|---|
+| Amplifier to the lower tier | 4 | ST2.9 × 8 |
+| RK3576 to the upper tier | 4 | ST2.9 × 9.5 |
+| Upper tier to the lower tier, from the back | 2 | ST2.9 × 9.5 |
+| Lid | 4 | ST2.9 × 9.5 |
+| Case to the base | 4 | 12.2 mm base: #8 × ½ in wood screws. 5.2 mm base: M4 bolts from underneath, with washers and nuts. |
+
+**Fitting it:**
+
+1. Bring the lower tier in through the back, lying down, and stand it up.
+   Centre it side to side, with its back face 84 mm in from the back edge of
+   the base.
+2. Mark the base through the four Ø4.5 holes in the side feet. They are at
+   164 × 88 mm centres. Take the case out, drill, and screw it down.
+3. Fit the amplifier now, or later from above with the upper tier off. Its
+   speaker terminals face the back.
+4. Fit the RK3576 and the lid to the upper tier. Plug in the ribbon, lower
+   the tier onto the pins and drive the two rear screws.
+
+The ribbon doesn't power the panel. Its 5 V and ground come from the 40-pin
+header, which faces the panel. The headphone jack faces the panel too, with
+about 17 mm of room, so use a right-angle plug.
+
+In the model, no two parts overlap and the case clears both stands. In the
+12.2 mm stand the lid is 5.2 mm from the panel, and the printed dial housing
+is 18 mm from the lower tier. **Not yet done:** nothing has been printed,
+and the screw lengths and ribbon route haven't been tried on real parts.
 
 ### What has been checked
 

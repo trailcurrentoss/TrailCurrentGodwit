@@ -163,8 +163,8 @@ stage it again:
 D=agl/build-dragon-q6a/tmp/deploy/images/dragon-q6a
 S=boards/dragon-q6a/flash
 # The deploy names are symlinks, which zstd skips; give it the file itself
-zstd -df "$(readlink -f "$D/godwit-image-dragon-q6a.rootfs.wic.zst")" -o $S/godwit-image-dragon-q6a.wic
-cp -L "$D/godwit-image-dragon-q6a.rootfs.wic.bmap" $S/godwit-image-dragon-q6a.wic.bmap
+zstd -df "$(readlink -f "$D/godwit-image-dragon-q6a-hdmi.rootfs.wic.zst")" -o $S/godwit-image-dragon-q6a.wic
+cp -L "$D/godwit-image-dragon-q6a-hdmi.rootfs.wic.bmap" $S/godwit-image-dragon-q6a.wic.bmap
 (cd $S && sha256sum godwit-image-dragon-q6a.wic firmware/* tools/edl-ng/linux-x64/edl-ng > SHA256SUMS)
 ```
 

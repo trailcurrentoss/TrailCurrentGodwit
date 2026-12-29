@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Dragon Q6A with Waveshare's 10.1-DSI-TOUCH-B (720x1280, portrait). HDMI
+ * stays on.
+ *
+ * On I2C13: 0x45, the panel's microcontroller (power, resets, backlight,
+ * used as a GPIO controller), and 0x5d, the Goodix GT9271 touch controller,
+ * polled because the ribbon carries no interrupt. Settings as in Raspberry
+ * Pi's vc4-kms-dsi-waveshare-panel-v2 overlay with 10_1_inch_b, which runs
+ * the panel on two lanes. The panel needs 5 V and GND from the 40-pin header.
+ */
+
+#include "qcs6490-radxa-dragon-q6a.dts"
+#include "qcs6490-dragon-q6a-dsi.dtsi"
+
+&i2c13 {
+	display_mcu: display-mcu@45 {
+		compatible = "waveshare,touchscreen-panel-regulator";
+		reg = <0x45>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		enable-gpio = <&display_mcu 2 GPIO_ACTIVE_HIGH>;
+	};
+
+	touchscreen@5d {
+		compatible = "goodix,gt9271";
+		reg = <0x5d>;
+		reset-gpio = <&display_mcu 9 GPIO_ACTIVE_HIGH>;
+		touchscreen-inverted-y;
+	};
+};
+
+&mdss_dsi {
+	panel@0 {
+		compatible = "waveshare,10.1-dsi-touch-b";
+		reg = <0>;
+		reset-gpio = <&display_mcu 1 GPIO_ACTIVE_HIGH>;
+		iovcc-gpio = <&display_mcu 4 GPIO_ACTIVE_HIGH>;
+		avdd-gpio = <&display_mcu 0 GPIO_ACTIVE_HIGH>;
+		backlight = <&display_mcu>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0 1>;
+};

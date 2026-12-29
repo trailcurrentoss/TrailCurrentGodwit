@@ -97,6 +97,14 @@ get() {
     printf '%s' "$v" | grep -Eqx "$2" && printf '%s' "$v"
 }
 
+# Sets the options of $iface, with bus errors counted where the controller can.
+# Not every driver can (the RK3576's cannot), and one that cannot refuses all
+# the options at once, so they are then set without it.
+configure() {
+    ip link set "$iface" type can "$@" berr-reporting on 2>/dev/null \
+        || ip link set "$iface" type can "$@"
+}
+
 apply() {
     port=$1 iface=$2
     role=$(get "CAN${port}_ROLE" 'Vehicle|TrailCurrent|Off')
@@ -117,8 +125,9 @@ apply() {
     fi
 
     # Restart 100 ms after bus-off, as AGL's own CAN config does. Bus errors are
-    # counted, so Settings can show traffic at a rate that does not match.
-    set -- type can bitrate "$rate" restart-ms 100 berr-reporting on
+    # counted if possible, so Settings can show traffic at a rate that does not
+    # match.
+    set -- bitrate "$rate" restart-ms 100
     if [ "$fd" = 1 ]; then
         set -- "$@" dbitrate "$drate" fd on
     else
@@ -130,7 +139,7 @@ apply() {
         set -- "$@" listen-only off
     fi
 
-    if ip link set "$iface" "$@" && ip link set "$iface" up; then
+    if configure "$@" && ip link set "$iface" up; then
         log "$(port_name "$port") ($iface): $role, $*"
     else
         log "$(port_name "$port") ($iface): could not apply $*"
@@ -155,15 +164,19 @@ stat_of() { cat "/sys/class/net/$iface/statistics/$1" 2>/dev/null || echo 0; }
 # frame as an error.
 listen() {
     ip link set "$iface" down
-    ip link set "$iface" type can bitrate "$1" dbitrate "$2" fd on \
-        listen-only on berr-reporting on restart-ms 100 2>/dev/null \
-        || ip link set "$iface" type can bitrate "$1" fd off \
-            listen-only on berr-reporting on restart-ms 100 || return 1
+    configure bitrate "$1" dbitrate "$2" fd on listen-only on restart-ms 100 2>/dev/null \
+        || configure bitrate "$1" fd off listen-only on restart-ms 100 || return 1
     ip link set "$iface" up || return 1
     f0=$(stat_of rx_packets) e0=$(stat_of rx_errors)
     sleep "$LISTEN"
     frames=$(( $(stat_of rx_packets) - f0 ))
     errors=$(( $(stat_of rx_errors) - e0 ))
+    # A driver without bus error reporting can count its error frames as frames
+    # received. The controller has then left ERROR-ACTIVE: none of them are real.
+    if [ "$errors" -eq 0 ] && [ "$frames" -gt 0 ] \
+       && ip -d link show "$iface" | grep -Eq 'state (ERROR-WARNING|ERROR-PASSIVE|BUS-OFF)'; then
+        errors=$frames frames=0
+    fi
     log "detect $(port_name "$dport") ($iface): $1/$2: $frames frames, $errors errors"
 }
 

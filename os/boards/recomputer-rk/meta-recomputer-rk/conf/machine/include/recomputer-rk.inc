@@ -27,9 +27,20 @@ SERIAL_CONSOLES = "1500000;ttyFIQ0"
 IMAGE_FSTYPES = "wic.zst wic.bmap"
 WKS_FILE = "recomputer-rk.wks.in"
 WKS_FILE_DEPENDS:append = " virtual/kernel"
-# Partition 1: the kernel and the board's Godwit device tree. extlinux.conf
-# comes from files/wic (bootloader --configfile in the wks).
-IMAGE_BOOT_FILES = "Image ${RECOMPUTER_DTB}"
+# Partition 1: the kernel and the board's Godwit device trees, one per display
+# (GODWIT_DISPLAY). They are all installed; extlinux.conf, which
+# recomputer-rk-boot.bbclass writes, names the one the image was built for.
+RECOMPUTER_DTB = "${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit"
+RECOMPUTER_DTB_FILE = "${RECOMPUTER_DTB}.dtb"
+RECOMPUTER_DTB_FILE:display-dsi-7inch = "${RECOMPUTER_DTB}-dsi-7inch.dtb"
+RECOMPUTER_DTB_FILE:display-dsi-10inch = "${RECOMPUTER_DTB}-dsi-10inch.dtb"
+KERNEL_DEVICETREE = " \
+    rockchip/${RECOMPUTER_DTB}.dtb \
+    rockchip/${RECOMPUTER_DTB}-dsi-7inch.dtb \
+    rockchip/${RECOMPUTER_DTB}-dsi-10inch.dtb \
+"
+IMAGE_BOOT_FILES = "Image ${RECOMPUTER_DTB}.dtb ${RECOMPUTER_DTB}-dsi-7inch.dtb ${RECOMPUTER_DTB}-dsi-10inch.dtb"
+IMAGE_CLASSES += "recomputer-rk-boot"
 # Separate partitions and a real factory reset (init= in extlinux.conf)
 GODWIT_STORAGE = "godwit-storage"
 

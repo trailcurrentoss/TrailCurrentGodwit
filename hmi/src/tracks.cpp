@@ -344,13 +344,19 @@ QString Tracks::findHere() const
 void Tracks::setPosition(double lat, double lon, bool fix)
 {
     const bool resort = fix && m_sort == QLatin1String("nearest")
-        && (!m_fix || distanceM(m_lat, m_lon, lat, lon) > ResortMetres);
+        && (!m_fix || distanceM(m_sortLat, m_sortLon, lat, lon) > ResortMetres);
     const bool wasFix = m_fix;
     m_fix = fix;
     if (fix) {
         m_lat = lat;
         m_lon = lon;
         m_seen = true;
+    }
+
+    if (resort) {
+        m_sortLat = lat;
+        m_sortLon = lon;
+        refilter();
     }
 
     // Without a fix the car stays where it was last seen; the drawing shows
@@ -370,6 +376,11 @@ void Tracks::setPosition(double lat, double lon, bool fix)
         emit carChanged();
     }
 
+    // Whether it is at a track takes a look through all of them: once a second
+    // is plenty
+    if (wasFix == fix && m_sinceHere.isValid() && m_sinceHere.elapsed() < 1000)
+        return;
+    m_sinceHere.start();
     const QString here = findHere();
     if (here != m_here) {
         m_here = here;
@@ -380,6 +391,4 @@ void Tracks::setPosition(double lat, double lon, bool fix)
             emit arrived(here, e != m_index.end() ? e->name : here);
         }
     }
-    if (resort)
-        refilter();
 }

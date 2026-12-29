@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Dragon Q6A with a 7" 800x480 DSI touch panel that works like the original
+ * Raspberry Pi Touch Display (such as Elecrow's).
+ *
+ * On I2C13: 0x45, the panel's microcontroller, whose driver also sets up the
+ * TC358762 bridge over DSI, and 0x38, the FT5x06 touch controller, polled
+ * because the ribbon carries no interrupt. The bridge takes one DSI lane.
+ * Same drivers and settings as on the reComputers, where picture and touch
+ * work with this panel.
+ */
+
+#include "qcs6490-radxa-dragon-q6a.dts"
+#include "qcs6490-dragon-q6a-dsi.dtsi"
+
+&i2c13 {
+	panel@45 {
+		compatible = "raspberrypi,7inch-touchscreen-panel";
+		reg = <0x45>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+
+	touchscreen@38 {
+		compatible = "edt,edt-ft5506";
+		reg = <0x38>;
+		touchscreen-size-x = <800>;
+		touchscreen-size-y = <480>;
+		touchscreen-inverted-x;
+		touchscreen-inverted-y;
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0>;
+};

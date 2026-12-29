@@ -32,7 +32,8 @@ keeping its proportions.
 | `src/messages.*` | New text messages on the connected phone over Bluetooth MAP through obexd (`Messages` in QML): reports each new inbox message with its sender, and downloads its text when asked |
 | `src/camera.*` | `CameraList`: the USB cameras plugged in, by USB port. `CameraView`: live video from one of them through V4L2, streaming only while shown |
 | `src/places.*` | Destination search (`Places` in QML): sends what is typed to Photon on the head unit (`127.0.0.1:2322`) and lists the matches nearest first, with distance and a category icon |
-| `src/gnss.*` | The vehicle's position (`Gnss` in QML) from the DFRobot Gravity GNSS receiver on I2C (`/dev/gnss-i2c`, address 0x20), read once a second on its own thread with the Bearing firmware's register map |
+| `src/gnss.*` | The vehicle's position (`Gnss` in QML) from the u-blox NEO-M9N GNSS receiver on I2C (`/dev/gnss-i2c`, address 0x42), 25 times a second on its own thread. It sets the receiver up itself, in RAM, each time the receiver starts. `updated()` reports every position; `second()` is for whatever needs no more than one a second |
+| `src/ublox.*` | The part of u-blox's UBX protocol that needs: building and finding messages, and reading `UBX-NAV-PVT` |
 | `src/clock.*` | The system clock and time zone (`Clock` in QML) through systemd-timedated: Settings' manual date and time, the time zone, and the time from the GNSS receiver |
 | `src/dictation.*` | Speech to text for message replies (`Dictation` in QML): `pw-record` from the microphone `GODWIT_MIC` names (`godwit-mic` on the head unit), stopping after a pause, then whisper.cpp (`whisper-cli`, base.en) on the head unit |
 | `src/voice.*` | Spoken navigation prompts (`Voice` in QML): one Piper process turns each prompt into a WAV, played with `pw-play` on PipeWire's navigation role; a new prompt cuts off one still playing |
@@ -119,7 +120,7 @@ at your own copies ([docs/simulator.md](docs/simulator.md#2-prepare-the-map-data
 | `GODWIT_MAP_DATA` | `/data/maps/current/tiles.pmtiles` |
 | `GODWIT_PHOTON_URL` | `http://127.0.0.1:2322` |
 | `GODWIT_VALHALLA_CONFIG` | `/etc/valhalla/valhalla.json` |
-| `GODWIT_GNSS_DEVICE` | `/dev/gnss-i2c` |
+| `GODWIT_GNSS_DEVICE` | `/dev/gnss-i2c`. A file of recorded `UBX-NAV-PVT` messages is played back at 25 a second instead |
 
 - **Voice guidance**: with Voice Guidance on (Settings > Navigation, or hold
   the left knob while a prompt shows to turn it off), the route's start is

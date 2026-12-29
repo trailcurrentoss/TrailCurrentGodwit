@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * What both DSI panels share on the Dragon Q6A's 39-pin LCD connector (J10,
+ * "LCD MIPI" in Radxa's schematic V1.21):
+ *   pins 7 to 20   DSI0: lanes 0 to 3 and the clock
+ *   pins 26, 27    I2C13 at 3.3 V, already on in the board's device tree
+ *   pins 1, 30, 31 3.3 V, switched by GPIO 38 (LCD_VCC_EN)
+ * The connector is not a Raspberry Pi one and carries no 5 V, so the panels
+ * need an adapter board; see the board's README.
+ */
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	vcc_3v3_lcd: regulator-vcc-3v3-lcd {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_3v3_lcd";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpio = <&tlmm 38 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		vin-supply = <&vcc_3v3>;
+
+		/* The panels' own controllers are on this supply */
+		regulator-always-on;
+	};
+};
+
+/* The panels' microcontrollers are only specified to 100 kHz */
+&i2c13 {
+	clock-frequency = <100000>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+};
+
+&mdss_dsi {
+	vdda-supply = <&vreg_l6b_1p2>;
+	status = "okay";
+};
+
+&mdss_dsi_phy {
+	vdds-supply = <&vreg_l10c_0p88>;
+	status = "okay";
+};

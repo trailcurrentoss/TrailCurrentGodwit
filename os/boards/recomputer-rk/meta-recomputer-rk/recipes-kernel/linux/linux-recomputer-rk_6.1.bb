@@ -11,10 +11,13 @@ require ${@bb.utils.contains('AGL_FEATURES', 'aglcore', 'recipes-kernel/linux/li
 LIC_FILES_CHKSUM = "file://COPYING;md5=6bc538ed5bd9a7fc9398086aedcd7e46"
 
 KBRANCH = "rk-6.1-rkr7.2"
+# boot-logo.ppm, shared by every board
+FILESEXTRAPATHS:prepend := "${GODWIT_TOPDIR}/os/boot-logo:"
 SRC_URI = " \
     git://github.com/armbian/linux-rockchip.git;protocol=https;branch=${KBRANCH};name=machine \
     file://seeed/recomputer-hardware.cfg \
     file://recomputer-yocto.cfg \
+    file://boot-logo.ppm \
     file://recomputer-${RECOMPUTER_SOC}.cfg \
     file://seeed/0001-fiq-debugger-keep-console-on-break.patch \
     file://seeed/0002-fiq-debugger-console-thread-lost-wakeup.patch \
@@ -22,16 +25,13 @@ SRC_URI = " \
     file://seeed/0005-drm-getunique-guard-against-null-master.patch \
     file://0001-input-edt-ft5x06-poll-without-an-interrupt.patch \
     file://0002-drm-rockchip-vop2-align-rk3588-mipi-htimings-to-4-pixels.patch \
+    file://0003-drm-panel-add-waveshare-dsi-touch-panels.patch \
     file://seeed/${RECOMPUTER_SOC}-${RECOMPUTER_BOARD}.dts \
     file://seeed/${RECOMPUTER_BOARD}-cam.dtsi \
     file://${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dts \
-    ${@'file://${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_DSI_PANEL}.dtsi' if d.getVar('RECOMPUTER_DSI_PANEL') else ''} \
+    file://${RECOMPUTER_SOC}-recomputer-dsi-10inch.dtsi \
+    file://${RECOMPUTER_SOC}-recomputer-dsi-7inch.dtsi \
 "
-
-# A DSI panel on the box's DSI connector, added to Godwit's device tree:
-# dsi-7inch for a 7" 800x480 panel like the original Raspberry Pi Touch
-# Display. Set by the recomputer-dsi-7inch feature; empty for HDMI only.
-RECOMPUTER_DSI_PANEL ??= ""
 # The commit meta-seeed-rockchip pins (README "Source pins")
 SRCREV_machine = "5ef479b1070b9d74dcefce859826176ce0eb5fe1"
 
@@ -60,18 +60,29 @@ COMPATIBLE_MACHINE = "recomputer-rk"
 # the RK3576 panfrost fixes and the RK3588 Bluetooth pin fix); Godwit's tree
 # includes the board's and is added to the dtb list.
 do_configure:prepend() {
+    # The boot logo, in place of the kernel's penguin
+    install -m 0644 ${UNPACKDIR}/boot-logo.ppm ${S}/drivers/video/logo/logo_linux_clut224.ppm
+
     dts=${S}/arch/arm64/boot/dts/rockchip
     install -m 0644 ${UNPACKDIR}/seeed/${RECOMPUTER_SOC}-${RECOMPUTER_BOARD}.dts $dts/
     install -m 0644 ${UNPACKDIR}/seeed/${RECOMPUTER_BOARD}-cam.dtsi $dts/
     install -m 0644 ${UNPACKDIR}/${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dts $dts/
-    if [ -n "${RECOMPUTER_DSI_PANEL}" ]; then
-        install -m 0644 ${UNPACKDIR}/${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_DSI_PANEL}.dtsi $dts/
-        printf '\n#include "%s"\n' ${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_DSI_PANEL}.dtsi \
-            >> $dts/${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dts
-    fi
-    if ! grep -q '${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dtb' $dts/Makefile; then
-        echo 'dtb-$(CONFIG_ARCH_ROCKCHIP) += ${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit.dtb' >> $dts/Makefile
-    fi
+
+    # One device tree per display: the box's own for HDMI, and the same tree
+    # with each DSI panel added. With a panel in the tree and none connected,
+    # the display driver waits for it and HDMI stays dark, so the panels are
+    # not simply always there.
+    godwit=${RECOMPUTER_SOC}-recomputer-${RECOMPUTER_SOC}-godwit
+    for panel in dsi-7inch dsi-10inch; do
+        install -m 0644 ${UNPACKDIR}/${RECOMPUTER_SOC}-recomputer-$panel.dtsi $dts/
+        cp $dts/$godwit.dts $dts/$godwit-$panel.dts
+        printf '\n#include "%s"\n' ${RECOMPUTER_SOC}-recomputer-$panel.dtsi >> $dts/$godwit-$panel.dts
+    done
+    for tree in $godwit $godwit-dsi-7inch $godwit-dsi-10inch; do
+        if ! grep -q " $tree.dtb" $dts/Makefile; then
+            echo "dtb-\$(CONFIG_ARCH_ROCKCHIP) += $tree.dtb" >> $dts/Makefile
+        fi
+    done
 }
 
 # kernel-yocto's scc writes into these without creating them (Seeed's layer
@@ -83,10 +94,11 @@ do_kernel_configme:prepend() {
     mkdir -p ${S}/.kernel-meta/cfg
 }
 
-# Two generated sources embed the build path in a comment, which fails the
+# Three generated sources embed the build path in a comment, which fails the
 # buildpaths QA check on the kernel source package
 recomputer_rk_strip_buildpaths() {
-    for generated in ${B}/drivers/tty/vt/consolemap_deftbl.c ${B}/lib/oid_registry_data.c; do
+    for generated in ${B}/drivers/tty/vt/consolemap_deftbl.c ${B}/lib/oid_registry_data.c \
+            ${B}/drivers/video/logo/logo_linux_clut224.c; do
         [ -f "$generated" ] && sed -i "s#${TMPDIR}#<yocto-tmpdir>#g" "$generated"
     done
     true

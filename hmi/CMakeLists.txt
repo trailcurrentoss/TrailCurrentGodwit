@@ -24,6 +24,7 @@ qt_add_executable(godwit-hmi
     src/router.cpp src/router.h
     src/clock.cpp src/clock.h
     src/gnss.cpp src/gnss.h
+    src/ublox.cpp src/ublox.h
     src/voice.cpp src/voice.h
     src/messages.cpp src/messages.h
     src/dictation.cpp src/dictation.h
@@ -279,6 +280,14 @@ if(GODWIT_TESTS)
     target_link_libraries(tst_mixer PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME mixer COMMAND tst_mixer)
     set_tests_properties(mixer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    qt_add_executable(tst_ublox tests/tst_ublox.cpp src/ublox.cpp src/ublox.h)
+    target_include_directories(tst_ublox PRIVATE src)
+    target_link_libraries(tst_ublox PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME ublox COMMAND tst_ublox)
+    qt_add_executable(tst_timing tests/tst_timing.cpp src/timing.cpp src/timing.h)
+    target_include_directories(tst_timing PRIVATE src)
+    target_link_libraries(tst_timing PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Multimedia Qt6::Test)
+    add_test(NAME timing COMMAND tst_timing)
 endif()
 
 include(GNUInstallDirs)

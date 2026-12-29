@@ -14,6 +14,11 @@ CMDLINE:append:rpi = " quiet"
 DISABLE_SPLASH:rpi = "1"
 BOOT_DELAY:rpi = "0"
 
+# The TrailCurrent logo until the HMI comes up (godwit-boot-logo.inc), with no
+# console cursor. The kernel leaves its logo out at the quiet level, hence
+# loglevel=3.
+CMDLINE:append:rpi = " loglevel=3 fbcon=logo-pos:center,logo-count:1 vt.global_cursor_default=0"
+
 # The GNSS receiver is on the 40-pin header's I2C (pins 3 and 5). This turns
 # on that bus in config.txt and installs i2c-dev, but does not load it.
 ENABLE_I2C:rpi = "1"

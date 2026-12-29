@@ -7,9 +7,13 @@ The head unit runs Automotive Grade Linux **Vimba 22.0.0** (Yocto
 |---|---|---|---|---|---|
 | Radxa Dragon Q6A (Qualcomm QCS6490) | `boards/dragon-q6a` | `dragon-q6a` | NVMe, eMMC, microSD or USB | EDL over a USB-A cable, or `bmaptool` to a card | [boards/dragon-q6a/README.md](boards/dragon-q6a/README.md) |
 | Raspberry Pi CM5 on a base board with an M.2 slot | `boards/rpi-cm5` | `raspberrypi5` | NVMe | `rpiboot` over the base board's USB-C port | [boards/rpi-cm5/README.md](boards/rpi-cm5/README.md) |
-| Raspberry Pi 5 with an NVMe HAT and a Waveshare 10.1" DSI panel | `boards/rpi5-dsi` | `raspberrypi5` (build directory `build-rpi5-dsi`) | NVMe | `bmaptool` from the Pi booted off another card, or a USB NVMe enclosure | [boards/rpi5-dsi/README.md](boards/rpi5-dsi/README.md) |
+| Raspberry Pi 5 with an NVMe HAT | `boards/rpi5` | `raspberrypi5` (build directory `build-rpi5`) | NVMe | `bmaptool` from the Pi booted off another card, or a USB NVMe enclosure | [boards/rpi5/README.md](boards/rpi5/README.md) |
 | Seeed reComputer RK3588 (Rockchip RK3588) | `boards/recomputer-rk3588` | `recomputer-rk3588` | NVMe, started by Seeed's firmware (take the microSD card out) | `flash-recomputer.sh` to a USB NVMe enclosure | [boards/recomputer-rk/README.md](boards/recomputer-rk/README.md) |
 | Seeed reComputer RK3576 (Rockchip RK3576) | `boards/recomputer-rk3576` | `recomputer-rk3576` | NVMe, started by Seeed's firmware (take the microSD card out) | `flash-recomputer.sh` to a USB NVMe enclosure | [boards/recomputer-rk/README.md](boards/recomputer-rk/README.md) |
+
+Each of them builds for an HDMI screen, a 7" DSI panel or a 10.1" DSI panel,
+chosen with `--display`. **[docs/displays.md](docs/displays.md) says which
+combinations work, what to buy and how to connect it. Read it first.**
 
 **To build and flash a head unit, follow the guide for your board.** This
 page covers what the boards share: preparing the build machine, how the
@@ -32,9 +36,9 @@ os/
       meta-rpi-cm5/     NVMe boot, on top of AGL's meta-raspberrypi
         dynamic-layers/godwit/
       flash-cm5.sh      writes the image over rpiboot
-    rpi5-dsi/
-      board.env         reuses rpi-cm5's NVMe and HMI features
-      meta-rpi5-dsi/    the Waveshare 10.1" DSI panel, and the HMI turned to landscape
+    rpi5/
+      board.env         reuses rpi-cm5's NVMe, HMI and display settings
+      meta-rpi5/        the Pi 5's fan and USB power, the CAN FD HAT, sound
         dynamic-layers/godwit/
     recomputer-rk3588/
       board.env         machine and features; the layer is shared with the RK3576
@@ -45,6 +49,7 @@ os/
         dynamic-layers/godwit/
       flash-recomputer.sh  writes the image to an NVMe drive in a USB enclosure
   scripts/setup.sh      fetches AGL and makes a build directory for one board
+  docs/displays.md      choosing and connecting a display (every board)
   docs/maps.md          installing the offline map bundle (every board)
   docs/boot-time.md     boot time on each board, and where it goes
   agl/                  the AGL checkout and every board's build directory (not in git)
@@ -97,14 +102,23 @@ Without this, the build stops early with an error about user namespaces.
 
 ## Create a build directory
 
-Run this from this `os/` folder, naming your board:
+Run this from this `os/` folder, naming your board and your display:
 
 ```sh
-scripts/setup.sh --board dragon-q6a      # or: --board rpi-cm5
+scripts/setup.sh --board recomputer-rk3576 --display dsi-10inch
 ```
 
+| Option | Choices |
+|---|---|
+| `--board` | `rpi5`, `rpi-cm5`, `dragon-q6a`, `recomputer-rk3576`, `recomputer-rk3588` |
+| `--display` | `hdmi`, `dsi-7inch`, `dsi-10inch` ([which one is yours](docs/displays.md)) |
+
+To build for another display later, run it again with the same board and the
+new display. Only that setting changes, and each display's image keeps its own
+name.
+
 The script fetches AGL into `agl/` and creates the board's build directory,
-`agl/build-<machine>`. Every board shares the one AGL checkout, so setting
+`agl/build-<machine>` (`agl/build-rpi5` for the Pi 5). Every board shares the one AGL checkout, so setting
 up a second board later only adds a build directory.
 
 The first run asks a few questions. Each one is optional; leave it blank to
@@ -134,13 +148,13 @@ build's `conf/local.conf` and `conf/site.conf`, so note any lines you added
 there first.
 
 To choose the AGL features yourself, list them after the board, for example
-`scripts/setup.sh --board dragon-q6a agl-demo godwit` for an image without
+`scripts/setup.sh --board dragon-q6a --display hdmi agl-demo godwit` for an image without
 development tools. Each board's defaults are in its `board.env`.
 
 ## Build the image
 
 ```sh
-source agl/build-<name>/agl-init-build-env    # build-dragon-q6a, build-raspberrypi5, build-rpi5-dsi, build-recomputer-rk3588 or build-recomputer-rk3576
+source agl/build-<name>/agl-init-build-env    # build-dragon-q6a, build-raspberrypi5 (CM5), build-rpi5, build-recomputer-rk3588 or build-recomputer-rk3576
 bitbake godwit-image
 ```
 
@@ -154,7 +168,8 @@ network error, run the same `bitbake` command again; it picks up where it
 stopped. BitBake stops when less than 1 GB of disk is free.
 
 The image lands in `agl/build-<machine>/tmp/deploy/images/<machine>/` as
-`godwit-image-<machine>.rootfs-<date>.wic.zst`. To save disk, each package's
+`godwit-image-<board>-<display>.rootfs-<date>.wic.zst`, with a link to the
+newest one without the date. To save disk, each package's
 working files are deleted once it's built (`INHERIT += "rm_work"` in the
 build's `conf/site.conf`). Remove that line if you need them for debugging.
 
@@ -184,7 +199,7 @@ the `godwit` AGL feature.
 | `godwit-wake` | The "Hey Peregrine" wake word detector from [`../wake`](../wake), with its model and openWakeWord's two feature models. The HMI recommends it (`godwit-hmi.bbappend`); each board's layer adds the language model where the board has an NPU. |
 | `onnxruntime-bin` | ONNX Runtime's prebuilt aarch64 release, for `godwit-wake` |
 | `pipewire`, `wireplumber-config-agl` (bbappends) | PipeWire is built with WebRTC's audio processing, which AGL leaves out. `62-godwit-mic.conf` loads the echo-cancel module to make `godwit-mic`: whichever microphone is the default, with noise suppression, automatic gain and what the head unit itself plays cancelled. The HMI's wake word and dictation listen to it (`GODWIT_MIC` in `godwit-hmi.service`). It is never the default source itself. `60-godwit-volume.conf` starts outputs at full volume, so the HMI's per-role volumes are the only controls. It starts microphones 15 dB below full: at WirePlumber's default of full, a webcam mic clips a nearby voice and the wake word stops hearing it. |
-| GNSS receiver | Wired to header pins 1, 3, 5 and 6 on both boards (see the board's wiring diagram). The HMI reads `/dev/gnss-i2c`, and `i2c-tools` is in the image for checking it: `i2cdetect -y -r $(readlink /dev/gnss-i2c \| sed 's/i2c-//')` shows the receiver at `20`. |
+| GNSS receiver | Wired to header pins 1, 3, 5 and 6 on both boards (see the board's wiring diagram). The HMI reads `/dev/gnss-i2c`, and `i2c-tools` is in the image for checking it: `i2cdetect -y -r $(readlink /dev/gnss-i2c \| sed 's/i2c-//')` shows the receiver, a u-blox NEO-M9N, at `42`. |
 | `godwit-growroot` | `godwit-growroot.service`: on first boot, grows the root partition to the end of its drive and its ext4 filesystem with it, online, beside the HMI. |
 
 Navigation is fully offline: the map, search and routing all read a
@@ -263,8 +278,8 @@ probably belongs in the board's layer.
 
 ## Known gaps (every board)
 
-- **Position**: until the GNSS receiver has a fix (it needs a view of the
-  sky), the map, search and routes use a fixed position in Moab, UT.
+- **Position**: until the GNSS receiver has a fix (it needs its antenna and
+  a view of the sky), the map, search and routes use a fixed position in Moab, UT.
 - **Saved and recent places**: search has none yet; it shows only what you
   type.
 - **Encoders**: the two rotary encoder modules connect over USB as HID

@@ -1,0 +1,58 @@
+Subject: [PATCH] video/logo: keep the boot logo after init
+
+The logo is init data, freed before the first process starts. A display
+whose drivers are modules (the Raspberry Pi's DSI panels), or that takes
+over from the firmware's framebuffer (the Dragon Q6A), then comes up with
+no logo. Keep it in ordinary read-only memory, about 50 KB, so the first
+console on any framebuffer can draw it.
+
+Upstream-Status: Inappropriate [embedded specific]
+---
+--- a/drivers/video/logo/logo.c
++++ b/drivers/video/logo/logo.c
+@@ -24,22 +24,3 @@
+ 
+-/*
+- * Logos are located in the initdata, and will be freed in kernel_init.
+- * Use late_init to mark the logos as freed to prevent any further use.
+- */
+-
+-static bool logos_freed;
+-
+-static int __init fb_logo_late_init(void)
+-{
+-	logos_freed = true;
+-	return 0;
+-}
+-
+-late_initcall_sync(fb_logo_late_init);
+-
+-/* logo's are marked __initdata. Use __ref to tell
+- * modpost that it is intended that this function uses data
+- * marked __initdata.
+- */
+-const struct linux_logo * __ref fb_find_logo(int depth)
++const struct linux_logo *fb_find_logo(int depth)
+ {
+@@ -47,3 +28,3 @@
+ 
+-	if (nologo || logos_freed)
++	if (nologo)
+ 		return NULL;
+--- a/drivers/video/logo/pnmtologo.c
++++ b/drivers/video/logo/pnmtologo.c
+@@ -240,3 +240,3 @@
+ 	fputs("#include <linux/linux_logo.h>\n\n", out);
+-	fprintf(out, "static const unsigned char %s_data[] __initconst = {\n",
++	fprintf(out, "static const unsigned char %s_data[] = {\n",
+ 		logoname);
+@@ -247,3 +247,3 @@
+ 	fputs("\n};\n\n", out);
+-	fprintf(out, "const struct linux_logo %s __initconst = {\n", logoname);
++	fprintf(out, "const struct linux_logo %s = {\n", logoname);
+ 	fprintf(out, "\t.type\t\t= %s,\n", logo_types[logo_type]);
+@@ -377,3 +377,3 @@
+ 	/* write logo clut */
+-	fprintf(out, "static const unsigned char %s_clut[] __initconst = {\n",
++	fprintf(out, "static const unsigned char %s_clut[] = {\n",
+ 		logoname);

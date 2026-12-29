@@ -207,7 +207,7 @@ QtObject {
         if (!tracking) return [];
         var rx = trackRx, isShip = app === "ships";
         if (!rx.available) return isShip ? D.SHIPS : D.AIRCRAFT;
-        var fix = Gnss.fix, lat = Gnss.lat, lon = Gnss.lon;
+        var fix = here.fix, lat = here.lat, lon = here.lon;
         return rx.list.map(function (a) {
             var r = isShip ? shipRow(a) : airRow(a);
             r.at = a.at;
@@ -319,7 +319,7 @@ QtObject {
         if (!weatherOpen) return [];
         if (!WeatherRadio.available) return D.WX;
         var L = WeatherRadio.levels;
-        return WeatherRadio.channels(Gnss.fix, Gnss.lat, Gnss.lon).map(function (r, i) {
+        return WeatherRadio.channels(here.fix, here.lat, here.lon).map(function (r, i) {
             r.s = L[i];
             return r;
         });
@@ -441,32 +441,59 @@ QtObject {
     property var routeShape: []
 
     // ------------------------------------------------------------- position
-    // The vehicle, from the GNSS receiver; the fixed demo position until it
-    // has a fix
-    function pos() { return Gnss.fix ? [Gnss.lat, Gnss.lon] : D.MAPC; }
+    // The vehicle, from the GNSS receiver: 25 positions a second. The map and
+    // guidance use them as they come; the rest takes one a second (here).
+    // Until there is a fix it is the fixed demo position, and while one is
+    // lost the last known.
+    property var lastPos: D.MAPC
+    function pos() { return Gnss.fix ? [Gnss.lat, Gnss.lon] : lastPos; }
+    property var here: ({ fix: false, lat: 0, lon: 0 })
+    property double lastCourse: 0
+    property double lastNavTrack: 0
     // The map keeps the vehicle centred until it is dragged; Recenter resumes
     property bool follow: true
-    // Following the route: the nearest point on its shape, fixes off it, and
-    // whether a new route is being found from here
+    // Following the route: the nearest point on its shape, since when the
+    // vehicle has been off it (0: it is on it), and whether a new route is
+    // being found from here
     property int navIdx: 0
-    property int offRoute: 0
+    property double offRoute: 0
     property bool rerouting: false
     property double lastClockSync: 0
     readonly property Connections gnssEvents: Connections {
         target: Gnss
         function onUpdated() {
             if (!Gnss.fix) return;
+            // Standing still, or as good as: nothing to redraw
+            var turned = Gnss.speed > 3 && Math.abs(Gnss.course - hmi.lastCourse) > 0.3;
+            if (turned || hmi.metres(Gnss.lat, Gnss.lon, [hmi.lastPos[1], hmi.lastPos[0]]) > 0.3) {
+                hmi.lastPos = [Gnss.lat, Gnss.lon];
+                hmi.lastCourse = Gnss.course;
+                hmi.followVehicle();
+            }
+            // Five times a second is a few metres at any speed
+            var now = Date.now();
+            if (hmi.routeActive && (now - hmi.lastNavTrack >= 190 || now < hmi.lastNavTrack)) {
+                hmi.lastNavTrack = now;
+                hmi.navTrack(Gnss.lat, Gnss.lon);
+            }
+        }
+        function onSecond() {
+            hmi.here = { fix: Gnss.fix, lat: Gnss.lat, lon: Gnss.lon };
+            if (!Gnss.fix) return;
             Solar.setPosition(Gnss.lat, Gnss.lon);
             if (Trails.recording) Trails.addFix(Gnss.lat, Gnss.lon, Gnss.altitude, Gnss.utc);
-            if (hmi.follow) {
-                var cam = { center: [Gnss.lat, Gnss.lon] };
-                // The course is noise at a standstill: keep the last heading
-                if (hmi.nav.up === "heading" && Gnss.speed > 3) cam.bearing = Gnss.course;
-                hmi.mapEase(cam, 900);
-            }
-            if (hmi.routeActive) hmi.navTrack(Gnss.lat, Gnss.lon);
+            // Even at a standstill, in case something else moved the map
+            hmi.followVehicle();
             hmi.syncClock();
         }
+    }
+    // Keeps the map on the vehicle, turned its way with the heading up
+    function followVehicle() {
+        if (!follow) return;
+        var cam = { center: pos() };
+        // The course is noise at a standstill: keep the last heading
+        if (nav.up === "heading" && Gnss.speed > 3) cam.bearing = Gnss.course;
+        mapFollow(cam);
     }
     // Plateau is told its mounting, wheelbase and track (it saves them) a
     // moment after the last change in Settings › Leveling
@@ -515,7 +542,10 @@ QtObject {
             if (m < bd) { bd = m; best = i; }
         }
         if (bd > 80) {
-            if (++offRoute >= 3) reroute(lat, lon);
+            // Two seconds of it is a wrong turn, not a stray fix
+            var now = Date.now();
+            if (!offRoute || now < offRoute) offRoute = now;
+            else if (now - offRoute >= 2000) reroute(lat, lon);
             return;
         }
         offRoute = 0;
@@ -538,7 +568,7 @@ QtObject {
             prompt(cur, D.DIRS[cur.dir].l + " in " + fd(dist) + (cur.st ? " · " + cur.st : ""),
                    "In " + ahead + ", " + lowerFirst(cur.va || cur.vp));
         }
-        upd("nav", { step: step, dist: dist });
+        if (step !== nav.step || dist !== nav.dist) upd("nav", { step: step, dist: dist });
     }
     // A guidance prompt: shown on the status bar and knob, and spoken
     function prompt(step, shown, spoken) {
@@ -2038,6 +2068,8 @@ QtObject {
     }
     // The map view listens to these; it owns the camera
     signal mapEase(var camera, int duration)
+    // The vehicle moved, 25 times a second
+    signal mapFollow(var camera)
     // About & Legal's text page listens; turns scroll it
     signal docScroll(int d)
     // A legal page's notice followed by its license texts
