@@ -15,9 +15,6 @@ Q_LOGGING_CATEGORY(lcRadio, "godwit.radio")
 namespace {
 
 constexpr int kPresets = 6;
-// What godwit-radio counts as a station; see its main.cpp
-constexpr double kStationDb = 9.0;
-constexpr double kStationRms = 0.03;
 // With no dongle, how often to try anyway when no USB device has come or gone
 constexpr qint64 kNoTunerRetryMs = 60000;
 
@@ -330,10 +327,10 @@ void Radio::handleLine(const QString &line)
 
     if (key == QLatin1String("status")) {
         const QStringList p = value.split(QLatin1Char(' '));
-        if (p.size() < 4)
+        if (p.size() < 5)
             return;
-        const double snr = p[0].toDouble(), rms = p[1].toDouble();
-        const bool receiving = snr >= kStationDb && rms >= kStationRms;
+        const double snr = p[0].toDouble();
+        const bool receiving = p[4] == QLatin1String("1");
         const double signal = signalOf(snr);
         const bool stereo = p[3].toDouble() > 0.3;
         // Status comes only while listening, settled on m_helperHz

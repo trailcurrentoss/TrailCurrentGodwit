@@ -1,0 +1,185 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "dbc19cb6-91d0-4770-9351-10fbc82f5da0")
+	(paper "A4")
+	(title_block
+		(title "Godwit Ignition Power")
+	)
+	(lib_symbols)
+	(sheet
+		(at 39.37 59.69)
+		(size 39.37 20)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "63bb2224-2914-4ef2-a059-50407691576e")
+		(property "Sheetname" "Input Protection"
+			(at 39.37 58.9784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "input.kicad_sch"
+			(at 39.37 80.2746 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 100.33 59.69)
+		(size 39.37 20)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "f085fca6-6ec6-4cc0-8991-319489df3886")
+		(property "Sheetname" "Buck-Boost 12V"
+			(at 100.33 58.9784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "buckboost.kicad_sch"
+			(at 100.33 80.2746 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 39.37 110.49)
+		(size 39.37 20)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "1f44184e-3238-4129-932f-ed9778186604")
+		(property "Sheetname" "Supervisor"
+			(at 39.37 109.7784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "supervisor.kicad_sch"
+			(at 39.37 131.0746 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 100.33 110.49)
+		(size 39.37 20)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "fd5c9109-4e52-4c57-b156-f3c794df9daa")
+		(property "Sheetname" "Outputs"
+			(at 100.33 109.7784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "outputs.kicad_sch"
+			(at 100.33 131.0746 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)

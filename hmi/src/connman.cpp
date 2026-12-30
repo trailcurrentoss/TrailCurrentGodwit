@@ -66,6 +66,12 @@ QString securityLabel(const QStringList &sec)
     return QStringLiteral("Open");
 }
 
+// The address in a service's IPv4 property, a dictionary of its own
+QString ipv4Address(const QVariant &v)
+{
+    return qdbus_cast<QVariantMap>(v).value(QStringLiteral("Address")).toString();
+}
+
 // Fire-and-forget calls still report failures to the journal
 void logErrors(const QDBusPendingCall &pending, QObject *ctx, const QString &what)
 {
@@ -116,6 +122,8 @@ Connman::Connman(QObject *parent)
     // keeps the demo data unless GODWIT_CONNMAN_BUS says which bus to use.
     if (qEnvironmentVariableIsEmpty("GODWIT_CONNMAN_BUS") && QGuiApplication::platformName() != QLatin1String("eglfs"))
         return;
+    m_retryTimer.setSingleShot(true);
+    connect(&m_retryTimer, &QTimer::timeout, this, &Connman::retry);
     start();
 }
 
@@ -206,6 +214,7 @@ void Connman::refreshTechnology()
             m_powered = props.value(QStringLiteral("Powered")).toBool();
             qCInfo(lcNet) << "Wi-Fi technology" << m_techPath << "powered" << m_powered;
             emit wifiChanged();
+            watchConnection();
         }
         if (!found && !m_techPath.isEmpty()) {
             qCInfo(lcNet) << "Wi-Fi technology removed";
@@ -254,6 +263,7 @@ void Connman::onTechnologyChanged(const QString &name, const QDBusVariant &value
     if (name == QLatin1String("Powered")) {
         m_powered = value.variant().toBool();
         emit wifiChanged();
+        watchConnection();
         if (m_powered)
             refreshServices();
     }
@@ -302,11 +312,66 @@ void Connman::rebuild()
             { QStringLiteral("connected"), isConnectedState(state) },
             { QStringLiteral("autoConnect"), p.value(QStringLiteral("AutoConnect")).toBool() },
             { QStringLiteral("state"), state },
+            { QStringLiteral("ip"), isConnectedState(state) ? ipv4Address(p.value(QStringLiteral("IPv4"))) : QString() },
             { QStringLiteral("path"), path },
         });
     }
     m_networks = list;
     emit networksChanged();
+    watchConnection();
+}
+
+// ConnMan tries a saved network once when it appears. If the access point
+// refuses that attempt, as a phone hotspot often does just after boot, ConnMan
+// marks the network failed and leaves it. So while nothing is connected, try
+// the saved networks again: after 5 s, then 10, 20 and 40 s, and every minute.
+void Connman::watchConnection()
+{
+    if (!m_available || !m_powered || !connectedSsid().isEmpty()) {
+        m_retryTimer.stop();
+        m_retries = 0;
+    } else if (!m_retryTimer.isActive()) {
+        m_retryTimer.start(qMin(5000 << qMin(m_retries, 4), 60000));
+    }
+}
+
+void Connman::retry()
+{
+    QList<QPair<QString, QString>> candidates; // path, ssid
+    bool busy = !m_connectingSsid.isEmpty();
+    for (const auto &[path, p] : std::as_const(m_services)) {
+        const QString state = p.value(QStringLiteral("State")).toString();
+        const QString ssid = p.value(QStringLiteral("Name")).toString();
+        if (state == QLatin1String("association") || state == QLatin1String("configuration"))
+            busy = true;
+        // A wrong password will not get better by itself, and a network the
+        // user disconnected stays disconnected
+        if (p.value(QStringLiteral("Favorite")).toBool() && p.value(QStringLiteral("AutoConnect")).toBool()
+            && p.value(QStringLiteral("Error")).toString() != QLatin1String("invalid-key")
+            && !m_userDisconnected.contains(ssid))
+            candidates.append({ path, ssid });
+    }
+    if (!busy) {
+        QDBusMessage call;
+        QString what;
+        if (candidates.isEmpty()) {
+            // None in range at the last scan: look again
+            if (!m_techPath.isEmpty() && !m_scanning) {
+                call = QDBusMessage::createMethodCall(Service, m_techPath, TechnologyIface, QStringLiteral("Scan"));
+                what = QStringLiteral("Wi-Fi scan");
+            }
+        } else {
+            // Take turns, so one that keeps refusing does not block the rest
+            const auto &[path, ssid] = candidates.at(m_retries % candidates.size());
+            qCInfo(lcNet) << "not connected, trying a saved network again, attempt" << m_retries + 1;
+            call = QDBusMessage::createMethodCall(Service, path, ServiceIface, QStringLiteral("Connect"));
+            what = QStringLiteral("Wi-Fi reconnect");
+        }
+        if (!what.isEmpty())
+            logErrors(m_bus.asyncCall(call, 60000), this, what);
+        ++m_retries;
+    }
+    watchConnection();
 }
 
 QString Connman::connectedSsid() const
@@ -369,6 +434,7 @@ void Connman::connectTo(const QString &ssid, const QString &passphrase)
         emit failed(ssid, QStringLiteral("not-found"));
         return;
     }
+    m_userDisconnected.remove(ssid);
     m_pendingPassphrase = passphrase;
     setConnecting(ssid);
     QDBusMessage call = QDBusMessage::createMethodCall(Service, path, ServiceIface, QStringLiteral("Connect"));
@@ -392,8 +458,10 @@ void Connman::connectTo(const QString &ssid, const QString &passphrase)
 void Connman::disconnectFrom(const QString &ssid)
 {
     const QString path = pathFor(ssid);
-    if (!path.isEmpty())
-        m_bus.asyncCall(QDBusMessage::createMethodCall(Service, path, ServiceIface, QStringLiteral("Disconnect")));
+    if (path.isEmpty())
+        return;
+    m_userDisconnected.insert(ssid);
+    m_bus.asyncCall(QDBusMessage::createMethodCall(Service, path, ServiceIface, QStringLiteral("Disconnect")));
 }
 
 void Connman::forget(const QString &ssid)
@@ -408,6 +476,8 @@ void Connman::setAutoConnect(const QString &ssid, bool on)
     const QString path = pathFor(ssid);
     if (path.isEmpty())
         return;
+    if (on)
+        m_userDisconnected.remove(ssid);
     QDBusMessage call = QDBusMessage::createMethodCall(Service, path, ServiceIface, QStringLiteral("SetProperty"));
     call << QStringLiteral("AutoConnect") << QVariant::fromValue(QDBusVariant(on));
     m_bus.asyncCall(call);

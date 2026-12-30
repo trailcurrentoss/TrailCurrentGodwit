@@ -1,0 +1,133 @@
+# Godwit Ignition Power
+
+Vehicle power board for the Godwit head unit. It takes battery, ground and
+ignition (ACC), protects everything behind it from automotive transients, makes
+a regulated 12 V rail, and switches that rail to the SBC. A small ESP32-C3
+supervisor boots the SBC when the ignition comes on and, when ACC is lost,
+asks it to shut down, waits, and then cuts its power so it cannot drain the
+battery.
+
+It works with every Godwit SBC (Radxa Dragon Q6A, Raspberry Pi 5 / CM5,
+reComputer RK3588 / RK3576). It does not plug onto the 40-pin header: the SBC
+gets 12 V by cable, and the few signals go over one connector to that SBC's
+header board (see [SBC link](#sbc-link)).
+
+Status: schematic complete, ERC clean. No PCB layout yet. Every part has an
+LCSC number for JLCPCB assembly. Firmware not written yet.
+
+## Sheets
+
+| Sheet | File | Contents |
+|---|---|---|
+| Input Protection | `input.kicad_sch` | J1, 10 A fuse, SMDJ33CA TVS, LM74700-Q1 ideal diode with a 60 V N-FET (reverse battery) |
+| Buck-Boost 12V | `buckboost.kicad_sch` | LM5176 four-switch buck-boost, 12 V / 6 A from 4.5 to 50 V in |
+| Supervisor | `supervisor.kicad_sch` | ESP32-C3-WROOM-02, AP7387 LDO (60 V), USB-C for flashing, input level shifters |
+| Outputs | `outputs.kicad_sch` | SBC current sense, 12 V outputs, amplifier REM switch, SBC link connector |
+
+## Connectors
+
+| Ref | Type | Pin 1 | Pin 2 | Pin 3 | Pin 4 | Pin 5 |
+|---|---|---|---|---|---|---|
+| J1 Power in | JST VH 3-pin | BATT (constant 12 V) | GND | ACC (ignition) | | |
+| J2 12V SBC | JST VH 2-pin | 12 V switched, measured | GND | | | |
+| J3 12V AUX | JST VH 2-pin | 12 V switched | GND | | | |
+| J4 Amp REM | JST VH 2-pin | REM out (12 V, 0.5 A PTC) | GND | | | |
+| J5 SBC link | JST XH 5-pin | SHDN_BTN_OUT | SHDN_REQ_OUT | SBC_ON_IN | AMP_EN_IN | GND |
+| J6 USB-C | USB4105 | ESP32-C3 USB (flashing, logs) | | | | |
+
+J1 is fed inside the enclosure by a short harness from the rear DTP04-4P
+(BATT, GND, ACC, spare). The amplifier keeps its own 12 AWG feed from that
+connector; only this board's supply (10 A fuse) runs through J1.
+
+Where the 12 V goes on each SBC:
+
+| SBC | J2 cable goes to |
+|---|---|
+| reComputer RK3588 / RK3576 | Rear barrel jack |
+| Raspberry Pi 5 / CM5 | VIN of the Waveshare CAN FD HAT |
+| Radxa Dragon Q6A | 12 V header J21 |
+
+## SBC link
+
+J5 is the only signal connection between this board and the SBC. It is the
+same on every SBC. Each SBC's header board (the board that sits on the 40-pin
+header and carries CAN, I2C and the rest) has a matching XH-5 and maps these
+lines to its own header pins.
+
+| J5 pin | Signal | Direction | Electrical |
+|---|---|---|---|
+| 1 | SHDN_BTN_OUT | to SBC | Open drain (2N7002 + 100 Ω), pulse like a power-button press. Optional. |
+| 2 | SHDN_REQ_OUT | to SBC | Open drain (2N7002 + 100 Ω), held low to request shutdown |
+| 3 | SBC_ON_IN | from SBC | High = SBC running. Accepts 1.8 to 15 V. |
+| 4 | AMP_EN_IN | from SBC | High = amplifier wanted. Accepts 1.8 to 15 V. |
+| 5 | GND | | |
+
+- The outputs are open drain, so the pull-up is on the SBC side at its own
+  logic voltage. Nothing on this board drives an SBC pin high.
+- None of the SBCs has its power button on the 40-pin header, so the shutdown
+  request uses SHDN_REQ on an ordinary header GPIO. The OS image sets that
+  GPIO up as a power key (`gpio-keys` with `KEY_POWER`, or `gpio-shutdown` on
+  the Pi). SHDN_BTN is there for a board whose power-button pads are wired
+  out, and can be left unconnected.
+- SBC_ON_IN can come from a header 3V3 pin. It drops when the SBC has powered
+  off. The supervisor also watches the SBC's current, so a board whose 3V3
+  stays up after halt still gets cut.
+
+## Shutdown sequence (firmware)
+
+1. ACC on: the supervisor wakes from deep sleep, enables the buck-boost
+   (REG_OFF low), and the SBC boots on power.
+2. AMP_EN from the SBC turns REM on. The SBC raises it once audio is ready and
+   drops it before shutdown, so the amplifier never pops.
+3. ACC off (debounced): REM off, then SHDN_REQ asserted.
+4. Power is cut when SBC_ON drops, or the SBC current falls to its halted
+   level, or a timeout passes (120 s default).
+5. If ACC comes back during a shutdown, the cycle finishes and the SBC is
+   booted again.
+
+GPIO hold keeps REG_OFF and REM_EN in place across deep sleep. A Raspberry Pi
+needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt.
+
+## Supervisor GPIO map
+
+| GPIO | Function |
+|---|---|
+| IO0 | VBAT_ADC (1 M / 68 k divider, 53 V reads 3.37 V) |
+| IO1 | ACC_N, active low (about 7 V threshold), deep-sleep wake |
+| IO2 | Strap, 10 k pull-up, unused |
+| IO3 | IOUT_ADC, SBC current (0.2 V/A) |
+| IO4 | SBC_ON_N, active low |
+| IO5 | REM_EN |
+| IO6 | REG_OFF (100 k pull-up: converter off while the ESP is in reset) |
+| IO7 | SHDN_REQ |
+| IO8 | Status LED, active low (strap, 10 k pull-up) |
+| IO9 | BOOT button (strap, 10 k pull-up) |
+| IO10 | SHDN_BTN |
+| IO18 / IO19 | USB D- / D+ |
+| IO20 | AMP_EN_N, active low |
+| IO21 | INA_PWR, powers the current-sense amplifier only when needed |
+
+## Design notes
+
+- **Transients.** The SMDJ33CA clamps load dump and ISO 7637 pulses at about
+  53 V. Everything after it (LM74700, FETs, LM5176, AP7387, 100 V input
+  capacitors, BAT46W diodes) is rated 60 V or more.
+- **Cranking.** The LM5176 starts at about 4.5 V (UVLO divider 249 k / 93.1 k)
+  and boosts, so the SBC rides through a cold crank.
+- **Buck-boost values** follow TI's LM5176 datasheet section 8.2 design
+  (300 kHz, 8 mΩ sense resistor, 4.7 µH). Changes: lower UVLO, 2 k in series
+  with VISNS (required above 40 V in), and 220 µF polymer output capacitors in
+  place of the 180 µF parts.
+- **Supervisor supply.** The AP7387 is fed from the battery, the 12 V rail or
+  USB through BAT46W diodes, so the ESP32-C3 runs with the converter off and
+  can be flashed from USB alone.
+- **Off-state current** is about 0.15 mA: LM74700 80 µA, UVLO divider 35 µA,
+  VBAT divider 11 µA, ESP32-C3 deep sleep about 5 µA, LDO 2 µA.
+
+## ERC
+
+0 errors. The remaining warnings are expected:
+
+- `pin_to_pin` on parts imported from LCSC/EasyEDA, whose pins all come in as
+  "unspecified".
+- `lib_symbol_mismatch` on the three MMBT3904s.

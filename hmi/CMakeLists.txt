@@ -62,6 +62,7 @@ qt_add_qml_module(godwit-hmi
         qml/Theme.qml
         qml/Hmi.qml
         qml/Ring.js
+        qml/RouteMatch.js
         qml/DemoData.js
         qml/Legal.js
         qml/Intents.js

@@ -19,7 +19,7 @@
 // line is.
 //
 // setImu takes the lateral and longitudinal g from the IMU (imu.h). Until it
-// reports, g-force, peak g and reaction time are unknown, and a launch is
+// reports, g-force and peak g are unknown, and a launch is
 // found from GNSS speed alone: the speed's climb, run back to zero.
 class Timing : public QObject
 {
@@ -29,22 +29,23 @@ class Timing : public QObject
 
     // "laps", "zero60" or "quarter"
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY changed)
-    // ready: waiting for a press, or in 0-60 for the car to stand still (see
-    // standing). armed (0-60, by press()): waiting for the launch.
-    // staged (quarter): the tree is running or green. running: a run or a lap
-    // session is under way. done: a run finished; a press arms again.
+    // ready: waiting for a press, or for a run for the car to stand still
+    // (see standing). armed (0-60, by press()): waiting for the launch.
+    // staged (quarter, by press()): the tree is counting down or green.
+    // running: a run or a lap session is under way. done: a run finished.
     Q_PROPERTY(QString state READ state NOTIFY changed)
     // The Track app is on screen. 0-60 then needs no press: a car standing
     // still is armed, and its launch starts a run.
     Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY changed)
     // The car has stopped, and has not left yet
     Q_PROPERTY(bool standing READ standing NOTIFY changed)
-    // Seconds into the current lap or run, live
+    // Seconds into the current lap or run, live. The quarter mile's count
+    // from the green, or from the launch if the car left before it.
     Q_PROPERTY(double elapsed READ elapsed NOTIFY tick)
     // mph, from GNSS
     Q_PROPERTY(double speed READ speed NOTIFY tick)
-    // The quarter-mile tree: 0 dark, 1-3 that amber lit, 4 green, 5 red (left
-    // before the green)
+    // The quarter-mile tree: 0 red, waiting; 1-3 that amber lit; 4 green; 5
+    // red, the car left before the green
     Q_PROPERTY(int tree READ tree NOTIFY changed)
 
     // Laps this session, newest first: {kind, n, ms, delta (ms against the
@@ -77,8 +78,10 @@ class Timing : public QObject
     Q_PROPERTY(bool holding READ holding NOTIFY changed)
 
     // Runs in this mode, newest first. 0-60: {ms, s30, peak, trace}. Quarter:
-    // {et, trap, rt, splits: {60, 330, 660, 1000, 1320} in ms, trace, red}
-    // (red: left before the green).
+    // {et, total, trap, rt, splits: {60, 330, 660, 1000, 1320} in ms, trace, red}
+    // et and the splits run from the launch, as at a strip. rt is the reaction
+    // time in seconds, from the green to the launch, and total (ms) the two
+    // together. red: left before the green, so neither of those is known.
     // trace is the speed through the run, [[seconds, mph], ...] from the
     // launch at [0, 0]. Unknown values are 0.
     Q_PROPERTY(QVariantList runs READ runs NOTIFY changed)
@@ -130,7 +133,7 @@ public:
     Q_INVOKABLE void setFix(double lat, double lon, double mph, bool fix, double utcMs);
     // The IMU: lateral and longitudinal acceleration, g
     Q_INVOKABLE void setImu(double lateralG, double accelG);
-    // The knob press: start a lap session, arm 0-60, or stage the tree; again
+    // The knob press: start a lap session, arm 0-60, or start the tree; again
     // to stop a session or cancel a run
     Q_INVOKABLE void press();
     Q_INVOKABLE void stop();
@@ -150,7 +153,8 @@ private:
     void lapFix(const Fix &a, const Fix &b);
     void zero60Fix(const Fix &a, const Fix &b);
     void quarterFix(const Fix &a, const Fix &b);
-    double launchTime(const Fix &a, const Fix &b) const;
+    double launchTime(const Fix &a, const Fix &b);
+    double gnssLaunchTime(const Fix &a, const Fix &b) const;
     void beginRun();
     void watchStanding(const Fix &b);
     void addTrace(const Fix &b);

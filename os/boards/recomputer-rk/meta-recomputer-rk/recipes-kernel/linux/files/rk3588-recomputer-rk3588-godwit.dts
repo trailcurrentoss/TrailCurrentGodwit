@@ -24,6 +24,22 @@
 /* 40-pin header pins 3 (SDA) and 5 (SCL): the GNSS receiver at 0x20 */
 &i2c3 {
 	status = "okay";
+	/* Traffic on these pins is heard in the FM band. At the default 100 kHz
+	 * the receiver's 25 fixes a second keep the bus busy over half the time,
+	 * which hides stations. The NEO-M9N and the BNO055 both take 400 kHz. */
+	clock-frequency = <400000>;
 	pinctrl-names = "default";
-	pinctrl-0 = <&i2c3m1_xfer>;
+	pinctrl-0 = <&i2c3m1_xfer_quiet>;
+};
+
+/* The same pins at the weakest drive, for the gentlest edges: the bus is
+ * heard in the FM band */
+&pinctrl {
+	godwit-i2c3 {
+		i2c3m1_xfer_quiet: i2c3m1-xfer-quiet {
+			rockchip,pins =
+				<3 RK_PB7 9 &pcfg_pull_none_drv_level_0_smt>,
+				<3 RK_PC0 9 &pcfg_pull_none_drv_level_0_smt>;
+		};
+	};
 };

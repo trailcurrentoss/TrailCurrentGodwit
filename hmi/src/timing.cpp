@@ -15,6 +15,7 @@ constexpr double RestMph = 0.5;               // slower than this is standing st
 constexpr double StillMph = 1.0;              // a poor sky reads up to this for a car that has stopped
 constexpr double StillMs = 400;               // and it has stopped once it reads so for this long
 constexpr double MaxAutoRunMs = 60000;        // a run nobody asked for that takes longer is just driving
+constexpr double ImuAgreeMs = 700;            // the IMU's launch is the launch if GNSS puts it this close
 constexpr double LaunchLookBackMs = 3000;     // a launch began at most this long before it was noticed
 constexpr double TraceStepS = 0.1;            // a run's trace keeps a point this often
 constexpr double AbortMph = 5.0;              // a 0-60 run that slows below this was abandoned
@@ -22,7 +23,11 @@ constexpr double ImuLaunchG = 0.15;           // the IMU sees a launch above thi
 constexpr double MinLineGapMs = 5000;         // the same line crossed again within this is noise
 constexpr int SectorHoldMs = 4000;            // a finished lap's sectors stay up this long
 constexpr double LevelMs = 200;               // a sector within this of the best lap is "level" (yellow)
+constexpr int TreeHoldMs = 2000;              // red for this long after the press, to get set
 constexpr int TreeStepMs = 500;               // a sportsman tree: ambers half a second apart
+constexpr double EarlyMs = 60;                // off this much before the green is a red light: GNSS is no closer
+constexpr double GreenWaitMs = 30000;         // nobody left this long after the green: over
+constexpr double ImuRestG = 0.05;             // the IMU's push has gone below this: a knock, not a launch
 constexpr int MaxRecent = 10;
 // The quarter-mile splits, feet and metres
 const double SplitFt[] = { 60, 330, 660, 1000, 1320 };
@@ -92,8 +97,10 @@ Timing::Timing(QObject *parent)
         m_ahead = 0;
         emit changed();
     });
-    m_treeTimer.setInterval(TreeStepMs);
+    // Evenly spaced: the ordinary timer may be 5% out
+    m_treeTimer.setTimerType(Qt::PreciseTimer);
     connect(&m_treeTimer, &QTimer::timeout, this, [this] {
+        m_treeTimer.setInterval(TreeStepMs);
         if (++m_tree >= 4) {
             m_tree = 4;
             m_green = m_mono.elapsed();
@@ -177,7 +184,7 @@ void Timing::press()
     } else {
         m_tree = 0;
         m_green = 0;
-        m_treeTimer.start();
+        m_treeTimer.start(TreeHoldMs);
         setState("staged");
     }
 }
@@ -211,8 +218,8 @@ void Timing::watchStanding(const Fix &b)
         return;
     m_standing = standing;
     // It crept up to the line and stopped: that was not the launch
-    if (standing && m_mode == "zero60" && m_state == "running") {
-        qCInfo(lcTiming) << "zero60 stopped before the run, armed again";
+    if (standing && m_mode != "laps" && m_state == "running") {
+        qCInfo(lcTiming) << m_mode << "stopped before the end of the run, armed again";
         stop();
     }
     emit changed();
@@ -296,6 +303,8 @@ void Timing::clearLaps()
 
 double Timing::elapsed() const
 {
+    if (m_mode == "quarter" && m_tree == 4 && (m_state == "staged" || m_state == "running"))
+        return std::max(0.0, (m_mono.elapsed() - m_green) / 1000.0);
     const double start = m_mode == "laps" ? m_lapStart : m_launch;
     if (m_state != "running" || start <= 0)
         return 0;
@@ -366,9 +375,12 @@ void Timing::setImu(double lateralG, double accelG)
     if (m_state == "running" || m_state == "armed" || m_state == "staged")
         m_gPeak = std::max(m_gPeak, std::hypot(lateralG, accelG));
     // The moment of launch, far closer than GNSS can tell
-    if ((m_state == "armed" || (m_state == "staged" && m_tree == 4)) && accelG > ImuLaunchG && m_launch <= 0
-        && !m_live.contains("imuLaunch"))
-        m_live["imuLaunch"] = double(m_mono.elapsed());
+    if ((m_state == "armed" || m_state == "staged") && m_launch <= 0) {
+        if (accelG > ImuLaunchG && !m_live.contains("imuLaunch"))
+            m_live["imuLaunch"] = double(m_mono.elapsed());
+        else if (accelG < ImuRestG)
+            m_live.remove("imuLaunch");
+    }
 }
 
 void Timing::setFix(double lat, double lon, double mph, bool fix, double utcMs)
@@ -465,11 +477,21 @@ void Timing::lapFix(const Fix &a, const Fix &b)
 // ------------------------------------------------------------------ runs
 
 // When the car left from rest, for the move from A (slow) to B (moving)
-double Timing::launchTime(const Fix &a, const Fix &b) const
+double Timing::launchTime(const Fix &a, const Fix &b)
 {
-    // The IMU saw it
-    if (m_live.contains("imuLaunch"))
-        return m_live.value("imuLaunch").toDouble() - m_monoMinusUtc;
+    const double gnss = gnssLaunchTime(a, b);
+    if (m_live.contains("imuLaunch")) {
+        const double imu = m_live.value("imuLaunch").toDouble() - m_monoMinusUtc;
+        if (std::abs(imu - gnss) <= ImuAgreeMs)
+            return imu;
+        // A knock while it waited, not the launch
+        m_live.remove("imuLaunch");
+    }
+    return gnss;
+}
+
+double Timing::gnssLaunchTime(const Fix &a, const Fix &b) const
+{
     // Several fixes pass before the car is fast enough to be sure it is off.
     // The speed since it last stood still is a line; it left where that line
     // comes down to zero.
@@ -537,22 +559,34 @@ void Timing::zero60Fix(const Fix &a, const Fix &b)
 
 void Timing::quarterFix(const Fix &a, const Fix &b)
 {
-    if (m_state == "staged") {
-        if (b.mph <= LaunchMph)
+    if (m_state != "running") {
+        if (b.mph <= LaunchMph) {
+            if (m_tree == 4 && m_mono.elapsed() - m_green > GreenWaitMs)
+                stop();
             return;
+        }
         m_launch = launchTime(a, b);
-        if (m_tree == 4 && m_live.contains("imuLaunch"))
-            m_live["rt"] = (m_live.value("imuLaunch").toDouble() - m_green) / 1000.0;
         m_treeTimer.stop();
+        const double rt = m_tree < 4 ? 0 : m_launch + m_monoMinusUtc - m_green;
+        const bool early = m_tree < 4 || rt < -EarlyMs;
+        qCInfo(lcTiming) << "quarter launch" << (early ? "before the green" : "on the green, reaction ms") << rt;
         // Gone before the green: a red light, as at the strip. The run is
         // still timed.
-        if (m_tree < 4)
+        if (early)
             m_live["red"] = true;
-        m_tree = m_tree < 4 ? 5 : 4;
+        else
+            m_live["rt"] = std::max(0.001, rt / 1000);
+        m_tree = early ? 5 : 4;
+        m_dist = 0;
         // What it covered before the fix this move starts from
         if (a.t > m_launch)
             m_dist = 0.5 * a.mph * MsPerMph * (a.t - m_launch) / 1000;
         setState("running");
+    }
+    if (b.t - m_launch > MaxAutoRunMs) {
+        qCInfo(lcTiming) << "quarter given up, too slow";
+        stop();
+        return;
     }
     const double ta = std::max(a.t, m_launch), va = (a.t < m_launch ? 0 : a.mph) * MsPerMph;
     const double vb = b.mph * MsPerMph, secs = (b.t - ta) / 1000;
@@ -574,7 +608,8 @@ void Timing::quarterFix(const Fix &a, const Fix &b)
     emit changed();
     if (splits.contains("1320")) {
         const double et = splits.value("1320").toDouble();
-        finishRun(QVariantMap { { "et", et }, { "trap", m_live.value("trap") },
+        const double rt = m_live.value("rt", 0.0).toDouble();
+        finishRun(QVariantMap { { "et", et }, { "total", rt > 0 ? et + rt * 1000 : 0.0 }, { "trap", m_live.value("trap") },
                                 { "rt", m_live.value("rt", 0.0) }, { "splits", splits }, { "trace", m_live.value("trace") },
                                 { "red", m_live.value("red", false) } }, et);
     }

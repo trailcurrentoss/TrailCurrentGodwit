@@ -3,9 +3,11 @@ import Godwit
 
 // Track: 0-60, quarter mile and lap timing at a track from the Tracks list.
 // Only the track is drawn, as a flat vector outline: no street map. The right
-// knob turns between modes, presses to arm, stage or start a session, and
-// holds for the Tracks list; the button by the status does what the press does.
-// 0-60 needs neither: it is armed whenever the car stands still.
+// knob turns between modes, presses to start a session or the tree, and holds
+// for the Tracks list; the button by the status does what the press does. 0-60
+// needs neither: it is armed whenever the car stands still. In the quarter mile
+// a car standing still is staged, on red; a press counts the tree down, and the
+// green starts the clock.
 AppPage {
     id: page
     readonly property var cur: Tracks.current || {}
@@ -14,7 +16,7 @@ AppPage {
     readonly property string st: Timing.state
     readonly property bool live: st === "running"
     // Waiting for the car to leave
-    readonly property bool armed: st === "armed" || st === "staged" || (mode === "zero60" && !live && Timing.standing)
+    readonly property bool armed: st === "armed" || st === "staged" || (mode !== "laps" && !live && Timing.standing)
     readonly property real sideW: 262
     readonly property real mainW: width - sideW - 14
     readonly property int topH: 52
@@ -39,21 +41,25 @@ AppPage {
             if (!Gnss.fix) return "Waiting for GPS";
             return armed ? "Armed · launch when ready" : st === "done" ? "Done · stop to arm again" : "Stop to arm";
         }
-        if (st === "staged") return Timing.tree >= 4 ? "Green · go" : "Staged";
-        if (st === "running") return Timing.tree === 5 ? "Red light · still timing" : "Running";
-        return st === "done" ? "Done" : "Ready";
+        if (st === "running") return Timing.tree === 5 ? "Too early · still timing" : "Running";
+        if (st === "staged") return Timing.tree >= 4 ? "Go!" : Timing.tree > 0 ? "Get set" : "Get ready";
+        if (!Gnss.fix) return "Waiting for GPS";
+        return armed ? "Staged · press Start" : st === "done" ? "Done · stop to stage again" : "Stop to stage";
     }
     function statusColor() {
+        // Standing for the next run: the last one's light is over
+        if (armed && st !== "staged") return mode === "quarter" ? Theme.heat : Theme.warn;
+        if (st === "staged" && Timing.tree === 0) return Theme.heat;
         if (Timing.tree === 5) return Theme.heat;
         if (st === "running" || Timing.tree >= 4) return Theme.acc;
         if (armed) return Theme.warn;
         return Theme.line;
     }
-    // What a press does now, for the button; none while 0-60 waits by itself
+    // What a press does now, for the button; none where a run arms itself
     function pressText() {
         if (mode === "zero60") return live ? "Cancel" : "";
         if (mode === "laps") return live ? "Stop" : "Start";
-        return st === "ready" || st === "done" ? "Stage" : "Cancel";
+        return live || st === "staged" ? "Cancel" : armed ? "Start" : "";
     }
 
     // Small label above a value, in a grey box: the split and sector boxes
@@ -233,9 +239,9 @@ AppPage {
             readonly property var sp: lv.splits || {}
             // The tree: a Blender render (hmi/tools/art/drag_tree_blender.py),
             // dark, with each lamp lit by showing its own patch of the lit
-            // render and a soft glow. Staged lights pre-stage and stage; the
-            // ambers count down one at a time; green, or red for a start
-            // before the green.
+            // render and a soft glow. Red while staged and for a moment after
+            // the press; the ambers count down one at a time; then green, or
+            // red again for a start before it.
             Item {
                 id: tree
                 height: 256
@@ -243,18 +249,17 @@ AppPage {
                 readonly property string theme: Theme.dark ? "dark" : "light"
                 // Each lens as fractions of the image: x0, y0, x1, y1
                 readonly property var lamps: ({
-                    prestage_l: [0.1698, 0.0451, 0.5, 0.1036], prestage_r: [0.5616, 0.0425, 0.8918, 0.1011],
-                    stage_l: [0.1698, 0.1304, 0.5, 0.1889], stage_r: [0.5616, 0.1278, 0.8918, 0.1864],
                     amber1: [0.2034, 0.2159, 0.8582, 0.332], amber2: [0.2034, 0.3608, 0.8582, 0.4768],
                     amber3: [0.2034, 0.5056, 0.8582, 0.6217], green: [0.2034, 0.6505, 0.8582, 0.7665],
                     red: [0.2034, 0.7953, 0.8582, 0.9114]
                 })
                 function lit(name) {
                     var t = Timing.tree, staged = page.mode === "quarter" && page.st === "staged";
-                    if (name.indexOf("stage") >= 0) return staged;
+                    // Standing, waiting for the press: red, whatever the last run's was
+                    if (page.armed && !staged) return page.mode === "quarter" && name === "red";
                     if (name.indexOf("amber") === 0) return staged && t === Number(name.charAt(5));
                     if (name === "green") return t === 4 && (staged || page.st === "running" || page.st === "done");
-                    return t === 5 || (page.st === "done" && Timing.runs.length > 0 && !!Timing.runs[0].red);
+                    return (staged && t === 0) || t === 5 || (page.st === "done" && Timing.runs.length > 0 && !!Timing.runs[0].red);
                 }
                 Image {
                     anchors.fill: parent
@@ -262,8 +267,8 @@ AppPage {
                     smooth: true; mipmap: true
                 }
                 Repeater {
-                    model: [["prestage_l", "stage"], ["prestage_r", "stage"], ["stage_l", "stage"], ["stage_r", "stage"],
-                            ["amber1", "amber"], ["amber2", "amber"], ["amber3", "amber"], ["green", "green"], ["red", "red"]]
+                    // The stage lamps stay dark: the head unit cannot see a strip's beams
+                    model: [["amber1", "amber"], ["amber2", "amber"], ["amber3", "amber"], ["green", "green"], ["red", "red"]]
                     delegate: Item {
                         id: lamp
                         required property var modelData
@@ -296,8 +301,8 @@ AppPage {
             }
             Row {
                 x: tree.width + 24; y: 4
-                Num { text: page.live ? Timing.elapsed.toFixed(3) : Hmi.secText(page.st === "done" && Timing.runs.length ? Timing.runs[0].et : 0, 3).replace("--", "0.000"); font.pixelSize: 96; font.weight: Font.Light; font.letterSpacing: -3 }
-                Text { text: "s ET"; color: Theme.tx2; font.pixelSize: 22; font.weight: Font.DemiBold; anchors.baseline: parent.children[0].baseline }
+                Num { id: clock; readonly property var last: page.st === "done" && page.mode === "quarter" && Timing.runs.length ? Timing.runs[0] : null; text: page.live || page.st === "staged" ? Timing.elapsed.toFixed(3) : Hmi.secText(last ? last.total || last.et : 0, 3).replace("--", "0.000"); font.pixelSize: 96; font.weight: Font.Light; font.letterSpacing: -3 }
+                Text { text: Timing.tree === 5 || (clock.last && !clock.last.total) ? "s from launch" : "s from green"; color: Theme.tx2; font.pixelSize: 22; font.weight: Font.DemiBold; anchors.baseline: parent.children[0].baseline }
             }
             Row {
                 x: tree.width + 24; y: 112
@@ -331,9 +336,9 @@ AppPage {
                 width: parent.width
                 spacing: 8
                 readonly property real w: (width - 40) / 6
-                Stat { width: parent.w; label: "RT"; value: quarter.lv.rt ? quarter.lv.rt.toFixed(3) : "--" }
+                Stat { width: parent.w; label: "Reaction"; value: quarter.lv.rt ? quarter.lv.rt.toFixed(3) : "--" }
                 Repeater {
-                    model: [[60, "60'"], [330, "330'"], [660, "1/8"], [1000, "1000'"], [1320, "1/4"]]
+                    model: [[60, "60'"], [330, "330'"], [660, "1/8"], [1000, "1000'"], [1320, "1/4 ET"]]
                     delegate: Stat {
                         required property var modelData
                         width: parent.w

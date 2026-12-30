@@ -178,7 +178,7 @@ var SET_SECTIONS = [
 
 // Nearby Wi-Fi networks until ConnMan is connected. sig 0..1
 var WIFI_NETS = [
-    { ssid: "Campground Guest", sig: 0.82, sec: "WPA2", saved: true },
+    { ssid: "Campground Guest", sig: 0.82, sec: "WPA2", saved: true, ip: "192.0.2.24" },
     { ssid: "Moab Coffee Co", sig: 0.64, sec: "WPA2", saved: false },
     { ssid: "Site 14 Starlink", sig: 0.91, sec: "WPA3", saved: true },
     { ssid: "RV Park Free", sig: 0.47, sec: "Open", saved: false },

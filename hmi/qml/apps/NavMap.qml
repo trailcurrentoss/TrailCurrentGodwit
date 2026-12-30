@@ -21,7 +21,7 @@ MapLibre {
     Component.onCompleted: {
         // A trail asked for before the first map was made
         var c = camera || Hmi.mapTarget;
-        coordinate = c ? c.center : Hmi.pos();
+        coordinate = c ? c.center : Hmi.mapPos;
         zoomLevel = c ? c.zoom : Hmi.nav.zoom;
     }
 
@@ -113,11 +113,12 @@ MapLibre {
             layout: { "line-cap": "round", "line-join": "round" }
             paint: { "line-color": "#52A441", "line-width": 7, "line-opacity": 0.9 }
         }
-        // The vehicle, where the receiver puts it
+        // The vehicle: on the route while following it, else where the
+        // receiver puts it
         SourceParameter {
             styleId: "godwit-vehicle"
             type: "geojson"
-            property var data: { var p = Hmi.lastPos; return { type: "Feature", properties: {},
+            property var data: { var p = Hmi.mapPos; return { type: "Feature", properties: {},
                                                              geometry: { type: "Point", coordinates: [p[1], p[0]] } }; }
             onDataChanged: updateNotify()
         }

@@ -7,6 +7,8 @@
 #include <QDBusObjectPath>
 #include <QObject>
 #include <QQmlEngine>
+#include <QSet>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -27,7 +29,8 @@ class Connman : public QObject
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(bool wifiPowered READ wifiPowered NOTIFY wifiChanged)
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
-    // [{ssid, sig (0..1), sec, saved, connected, autoConnect, state, path}], strongest first
+    // [{ssid, sig (0..1), sec, saved, connected, autoConnect, state, ip, path}],
+    // strongest first; ip is the head unit's address there, empty unless connected
     Q_PROPERTY(QVariantList networks READ networks NOTIFY networksChanged)
     Q_PROPERTY(QString connectedSsid READ connectedSsid NOTIFY networksChanged)
     Q_PROPERTY(QString connecting READ connecting NOTIFY connectingChanged)
@@ -78,6 +81,8 @@ private:
     void rebuild();
     QString pathFor(const QString &ssid) const;
     void setConnecting(const QString &ssid);
+    void watchConnection();
+    void retry();
 
     QDBusConnection m_bus;
     int m_busTries = 0;
@@ -91,6 +96,10 @@ private:
     QString m_connectingSsid;
     QString m_pendingPassphrase;
     ConnmanAgent *m_agent = nullptr;
+    // Reconnecting to saved networks, see watchConnection()
+    QTimer m_retryTimer;
+    int m_retries = 0;
+    QSet<QString> m_userDisconnected;
 };
 
 // net.connman.Agent: ConnMan calls this for a secured network's passphrase

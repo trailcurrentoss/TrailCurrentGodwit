@@ -160,7 +160,8 @@ void testHoldAcrossAChange()
     const float steady = lowestAcross(Step::None);
     const float unheld = lowestAcross(Step::Unannounced);
     const float held = lowestAcross(Step::Announced);
-    check(unheld < steady - 10, "a step in level, unannounced, reads as a poor signal: "
+    // It spoils only the slice of the block it falls in
+    check(std::abs(unheld - steady) < 0.5, "a step in level, unannounced, does not spoil the reading: "
           + std::to_string(unheld) + " dB against " + std::to_string(steady) + " steady");
     check(std::abs(held - steady) < 0.5, "announced, it reads as a steady carrier does: " + std::to_string(held) + " dB");
 }

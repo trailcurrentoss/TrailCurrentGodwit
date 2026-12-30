@@ -204,6 +204,63 @@ int main()
         check(peak < 32768 * 0.2, "noise is faded right down");
     }
     {
+        // Noise over a station a third of the time, in bursts of 3 ms, as the
+        // sensors' bus makes
+        Broadcast b;
+        b.seconds = 1;
+        b.noise = 0.05;
+        auto iq = transmit(b, bits);
+        std::mt19937 rng(7);
+        std::normal_distribution<float> gauss(0.f, 60.f);
+        for (size_t k = 0; k < iq.size(); ++k)
+            if (k / 2 % size_t(fm::kIqRate / 100) < size_t(fm::kIqRate * 3 / 1000))
+                iq[k] = uint8_t(std::clamp(float(iq[k]) + gauss(rng), 0.f, 255.f));
+        fm::Receiver rx;
+        std::vector<int16_t> pcm;
+        run(rx, iq, pcm);
+        std::printf("bursts: snr %.1f dB, rms %.3f, pilot %d\n", double(rx.quality().snrDb), double(rx.quality().mpxRms),
+                    rx.quality().pilot);
+        check(rx.quality().station(), "a station under bursts of noise is still a station");
+    }
+    {
+        // Weak: under 9 dB, and known by its pilot within the blocks a seek waits
+        Broadcast b;
+        b.seconds = 1;
+        b.noise = 0.42;
+        fm::Receiver rx;
+        std::vector<int16_t> pcm;
+        const auto iq = transmit(b, bits);
+        int at = 0;
+        for (size_t k = 0; k < iq.size() && !at; k += 2048) {
+            rx.process(iq.data() + k, std::min<size_t>(2048, iq.size() - k), pcm);
+            if (rx.measured() && rx.quality().station())
+                at = rx.measured();
+        }
+        std::printf("weak: snr %.1f dB, a station at block %d\n", double(rx.quality().snrDb), at);
+        check(rx.quality().snrDb < fm::Quality::kClearDb, "a weak station reads under the clear level");
+        check(at >= 1 && at <= 4, "and its pilot shows it is one");
+    }
+    {
+        // A minute of empty channel: not once a station
+        std::mt19937 rng(5);
+        std::normal_distribution<float> gauss(0.f, 30.f);
+        fm::Receiver rx;
+        std::vector<int16_t> pcm;
+        std::vector<uint8_t> iq(size_t(fm::kIqRate) * 2 / 50);
+        int wrong = 0;
+        float most = 0;
+        for (int k = 0; k < 60 * 50; ++k) {
+            for (auto &x : iq)
+                x = uint8_t(std::clamp(127.5f + gauss(rng), 0.f, 255.f));
+            pcm.clear();
+            rx.process(iq.data(), iq.size(), pcm);
+            most = std::max(most, rx.quality().snrDb);
+            wrong += rx.measured() && rx.quality().station();
+        }
+        std::printf("a minute of noise: at most %.1f dB\n", double(most));
+        check(wrong == 0, "noise is never taken for a station");
+    }
+    {
         // Retuning: the receiver has to start clean after the discard
         Broadcast b;
         b.seconds = 1;

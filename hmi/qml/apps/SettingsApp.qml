@@ -173,6 +173,13 @@ AppPage {
                     font.pixelSize: 20
                 }
             }
+            Text {
+                visible: !!page.cur && page.cur.kind === "net" && !!page.cur.ip
+                text: page.cur && page.cur.ip ? "IP address " + page.cur.ip : ""
+                color: Theme.tx2
+                font.pixelSize: 20
+                font.features: { "tnum": 1 }
+            }
             // Summary under page rows and phones
             Text {
                 visible: !!page.cur && (page.cur.kind === "page" || page.cur.kind === "phone") && page.cur.v !== ""

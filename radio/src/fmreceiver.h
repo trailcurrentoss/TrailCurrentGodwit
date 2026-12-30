@@ -3,6 +3,7 @@
 #include "stationname.h"
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -55,6 +56,9 @@ public:
     }
     float output() const;
     void reset();
+    // Another filter of the same length, on the samples already held
+    void swapTaps(std::vector<float> &taps) { m_taps.swap(taps); }
+    const std::vector<float> &taps() const { return m_taps; }
 
 private:
     int m_n;
@@ -144,11 +148,25 @@ struct Quality
     float mpxRms = 0;   // modulation; 1 is full deviation
     bool pilot = false;
     float blend = 0;    // 0 mono .. 1 full stereo
+
+    // Whether there is a station. An empty channel reads 0 to 3 dB and a
+    // station 9 or more, but a weak one or one with noise over it reads less,
+    // and then its pilot tells it from noise. A spur from the board is steady
+    // too, but has no modulation on it.
+    static constexpr float kClearDb = 9.0f;
+    static constexpr float kPilotDb = 4.5f;
+    static constexpr float kMinRms = 0.03f;
+    bool station() const { return mpxRms >= kMinRms && (snrDb >= kClearDb || (pilot && snrDb >= kPilotDb)); }
+    // Not a station yet, but strong enough that a pilot may still be found
+    bool unsure() const { return !station() && mpxRms >= kMinRms && snrDb >= kPilotDb; }
 };
 
 class Receiver
 {
 public:
+    // Quality is the middle one of this many slices of a block
+    static constexpr int kSlices = 40;
+
     // tauSeconds: the de-emphasis time constant
     explicit Receiver(double tauSeconds = kDeemphasis75us);
 
@@ -174,9 +192,14 @@ public:
 
 private:
     void mpxSample(float zi, float zq);
+    void endSlice();
     void endBlock();
 
     Fir m_chanI, m_chanQ;
+    // The channel filter not in use: narrow for a weak signal, wide for a clear one
+    std::vector<float> m_otherTaps;
+    bool m_wide = false;
+    void setWide(bool wide);
     int m_mix = 0;
     int m_decIq = 0;
     int m_discard = 0;
@@ -185,7 +208,9 @@ private:
 
     // Signal measurement
     double m_sumMag = 0, m_sumPow = 0, m_sumMpx = 0, m_sumMpx2 = 0;
-    int m_blockN = 0;
+    int m_blockN = 0;       // samples in this slice
+    int m_slice = 0;
+    std::array<float, kSlices> m_sliceSnr {}, m_sliceRms {};
     int m_measured = 0;
     int m_hold = 0;         // multiplex samples still to leave out
     Quality m_quality;

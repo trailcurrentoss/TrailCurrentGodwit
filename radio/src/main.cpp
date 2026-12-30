@@ -12,7 +12,7 @@
 //   out:  ready             the tuner is open
 //         error no-tuner    no dongle, or no permission to open it
 //         tuned <hz>        now on this frequency; everything below is reset
-//         status <snr dB> <rms> <pilot> <stereo 0..1>
+//         status <snr dB> <rms> <pilot> <stereo 0..1> <station 0|1>
 //         pi <hex>          from RDS: the station's PI code, which tells one
 //                             station from another
 //         call <KXYZ>       the call sign its PI encodes, if any: a guess, as
@@ -66,11 +66,9 @@ constexpr int kStartGain = 400;
 constexpr int kGainEveryMs = 200;
 constexpr uint32_t kBuffers = 6;
 
-// What counts as a station when seeking. An empty channel reads 0 to 3 dB and
-// even a weak station 9 or more. A spur from the board is steady too, but has
-// no modulation on it.
-constexpr float kStationSnrDb = 9.0f;
-constexpr float kStationRms = 0.03f;
+// A channel that may be a weak station is given this many blocks for its pilot
+// to be found before a seek or a scan moves on
+constexpr int kPilotBlocks = 4;
 
 struct Shared
 {
@@ -231,7 +229,9 @@ public:
             return;
         m_settling = false;
 
-        const bool station = q.snrDb >= kStationSnrDb && q.mpxRms >= kStationRms;
+        const bool station = q.station();
+        if (m_mode != Mode::Listen && q.unsure() && measured < kPilotBlocks)
+            return;
         if (m_mode == Mode::Seek) {
             if (station || next(m_hz) == m_start) {
                 const int found = station ? m_hz : m_start;
@@ -259,7 +259,7 @@ public:
 
         if (++m_ticks >= 4) {
             m_ticks = 0;
-            line("status %.1f %.3f %d %.2f", double(q.snrDb), double(q.mpxRms), q.pilot ? 1 : 0, double(q.blend));
+            line("status %.1f %.3f %d %.2f %d", double(q.snrDb), double(q.mpxRms), q.pilot ? 1 : 0, double(q.blend), station ? 1 : 0);
         }
         // The PI first: the lines after it are about that station
         if (pi != m_pi) {

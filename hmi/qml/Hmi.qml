@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Godwit
 import "Ring.js" as Ring
+import "RouteMatch.js" as RouteMatch
 import "DemoData.js" as D
 import "Legal.js" as L
 import "Intents.js" as Intents
@@ -452,9 +453,23 @@ QtObject {
     property var here: ({ fix: false, lat: 0, lon: 0 })
     property double lastCourse: 0
     property double lastNavTrack: 0
+    // Where the map draws the vehicle: the fix, or while it is following the
+    // route the nearest place on it, as a fix is often some metres off the road.
+    // snapBy is that shift, [lat, lon], eased so the vehicle never jumps.
+    property var mapPos: lastPos
+    property var snapBy: [0, 0]
+    property bool snapped: false
+    function placeVehicle() {
+        var m = routeActive && !rerouting
+            ? RouteMatch.match(routeShape, Gnss.lat, Gnss.lon, moveHeading(), navIdx - 5, navIdx + 40) : null;
+        snapped = RouteMatch.holds(m, snapped);
+        var to = snapped ? [m.lat - Gnss.lat, m.lon - Gnss.lon] : [0, 0];
+        snapBy = [snapBy[0] + (to[0] - snapBy[0]) * 0.15, snapBy[1] + (to[1] - snapBy[1]) * 0.15];
+        mapPos = [Gnss.lat + snapBy[0], Gnss.lon + snapBy[1]];
+    }
     // The map keeps the vehicle centred until it is dragged; Recenter resumes
     property bool follow: true
-    // Following the route: the nearest point on its shape, since when the
+    // Following the route: the point on its shape last passed, since when the
     // vehicle has been off it (0: it is on it), whether a new route is being
     // found from here, and where the last one was asked for ([lon, lat])
     property int navIdx: 0
@@ -475,6 +490,7 @@ QtObject {
             if (turned || hmi.metres(Gnss.lat, Gnss.lon, [hmi.lastPos[1], hmi.lastPos[0]]) > 0.3) {
                 hmi.lastPos = [Gnss.lat, Gnss.lon];
                 hmi.lastCourse = Gnss.course;
+                hmi.placeVehicle();
                 hmi.followVehicle();
             }
             // Five times a second is a few metres at any speed
@@ -498,7 +514,7 @@ QtObject {
     // Keeps the map on the vehicle, turned its way with the heading up
     function followVehicle() {
         if (!follow) return;
-        var cam = { center: pos() };
+        var cam = { center: mapPos };
         // The course is noise at a standstill: keep the last heading
         if (nav.up === "heading" && Gnss.speed > 3) cam.bearing = Gnss.course;
         mapFollow(cam);
@@ -543,13 +559,14 @@ QtObject {
     function navTrack(lat, lon) {
         var S = routeShape;
         if (!S.length || rerouting) return;
-        // The nearest shape point, looking a little behind and well ahead
-        var best = navIdx, bd = 1e12;
-        for (var i = Math.max(0, navIdx - 5); i < Math.min(S.length, navIdx + 400); i++) {
-            var m = metres(lat, lon, S[i]);
-            if (m < bd) { bd = m; best = i; }
-        }
-        if (bd > 80) {
+        // The nearest place on the route, looking a little behind and well
+        // ahead; at a standstill, with no course to tell a road's two
+        // directions apart, only close by unless that is not where it is
+        var way = moveHeading(), m = way < 0 ? RouteMatch.match(S, lat, lon, way, navIdx - 5, navIdx + 5) : null;
+        if (!m || m.d > 35) m = RouteMatch.match(S, lat, lon, way, navIdx - 5, navIdx + 400);
+        if (!m) return;
+        var best = m.i;
+        if (m.d > 80) {
             // Two seconds of it is a wrong turn, not a stray fix
             var now = Date.now();
             if (!offRoute || now < offRoute) offRoute = now;
@@ -564,8 +581,8 @@ QtObject {
         var step = nav.step;
         while (step < steps.length - 1 && best >= steps[step].si) step++;
         // Along the shape to the maneuver
-        var left = 0, to = Math.min(steps[step].si, S.length - 1);
-        for (var j = best; j < to; j++) left += metres(S[j][1], S[j][0], S[j + 1]);
+        var to = Math.min(steps[step].si, S.length - 1), left = best < to ? m.left : 0;
+        for (var j = best + 1; j < to; j++) left += metres(S[j][1], S[j][0], S[j + 1]);
         var dist = Math.round(left / 1609.344 * 100) / 100, prev = step === nav.step ? nav.dist : 1e9;
         var cur = steps[step];
         if (cur.dir === "arrive" && left < 30) { speak(cur.vp); toast("You have arrived"); endRoute(true); return; }
@@ -2155,7 +2172,7 @@ QtObject {
         var z = firstMiles < 0.5 ? 17 : firstMiles < 3 ? 16 : 15;
         follow = true;
         upd("nav", { zoom: z });
-        var cam = { center: pos(), zoom: z };
+        var cam = { center: mapPos, zoom: z };
         if (nav.up === "heading" && Gnss.fix && Gnss.speed > 3) cam.bearing = Gnss.course;
         mapEase(cam, 800);
     }
@@ -2195,7 +2212,7 @@ QtObject {
     function navZoom(d) { var z = Ring.clamp(nav.zoom + d, navZoomMin, navZoomMax); upd("nav", { zoom: z }); mapEase({ zoom: z }, 200); }
     // A pinch moved the map itself: the knob and buttons carry on from there
     function navPinched(z) { if (Math.round(z) !== nav.zoom) upd("nav", { zoom: Math.round(z) }); }
-    function navRecenter() { follow = true; mapTarget = null; mapEase({ center: pos() }, 300); toast("Recentered"); }
+    function navRecenter() { follow = true; mapTarget = null; mapEase({ center: mapPos }, 300); toast("Recentered"); }
     function navToggleUp() {
         var u = nav.up === "north" ? "heading" : "north";
         upd("nav", { up: u });
@@ -2273,8 +2290,13 @@ QtObject {
         if (k === "press") trackPress();
         if (k === "hold") trackPicker(true);
     }
-    // 0-60 arms itself whenever the car stands still: a press only cancels
+    // 0-60 arms itself whenever the car stands still: a press only cancels. The
+    // quarter mile's starts the tree, from a standstill
     function trackPress() {
+        if (Timing.mode === "quarter" && (Timing.state === "ready" || Timing.state === "done") && !Timing.standing) {
+            toast("Stop to stage");
+            return;
+        }
         if (Timing.mode !== "zero60" || Timing.state === "running" || Timing.state === "armed") Timing.press();
     }
     readonly property Binding timingOpen: Binding { target: Timing; property: "open"; value: hmi.app === "track" }
@@ -2602,7 +2624,7 @@ QtObject {
                 return (b.ssid === wifi.ssid) - (a.ssid === wifi.ssid) || (b.saved - a.saved) || (b.sig - a.sig);
             }).forEach(function (n) {
                 var connected = n.ssid === wifi.ssid;
-                rows.push({ kind: "net", n: n.ssid, sig: n.sig, sec: n.sec, connected: connected, saved: n.saved,
+                rows.push({ kind: "net", n: n.ssid, sig: n.sig, sec: n.sec, connected: connected, saved: n.saved, ip: connected && n.ip || "",
                             v: connected ? "Connected" : n.saved ? "Saved" : n.sec === "Open" ? "Open" : n.sec,
                             act: function () {
                                 if (connected || n.saved) openSet("wifiNet", n.ssid);
@@ -2616,6 +2638,7 @@ QtObject {
             var net = wifi.nets.find(function (x) { return x.ssid === arg; }) || { ssid: arg, sig: 0, sec: "", saved: false };
             var here = net.ssid === wifi.ssid, auto = wifi.noAutoJoin.indexOf(net.ssid) < 0;
             rows.push({ kind: "info", n: "Status", v: here ? "Connected" : "Not connected" });
+            if (here && net.ip) rows.push({ kind: "info", n: "IP Address", v: net.ip });
             rows.push({ kind: "info", n: "Signal", v: Math.round(net.sig * 100) + "%" });
             rows.push({ kind: "info", n: "Security", v: net.sec });
             rows.push(rowSw("Join Automatically", auto, function (v) {
@@ -3686,13 +3709,14 @@ QtObject {
             }
             if (tm === "quarter") {
                 var tr = Timing.tree;
-                return mkEnc({ label: "1/4 Mile", value: live ? Timing.elapsed.toFixed(3) : secText(Timing.bestRun, 2), unit: "s",
-                               sub: tr === 5 ? "Red light" : live ? Timing.speed.toFixed(1) + " mph" : st === "staged" ? (tr >= 4 ? "Go" : "Staged") : where,
+                return mkEnc({ label: "1/4 Mile", value: live || st === "staged" ? Timing.elapsed.toFixed(3) : secText(Timing.bestRun, 2), unit: "s",
+                               sub: tr === 5 ? "Too early" : live ? Timing.speed.toFixed(1) + " mph" : st === "staged" ? (tr >= 4 ? "Go" : tr > 0 ? "Get set" : "Get ready") : Timing.standing ? "Staged" : where,
                                color: tr === 5 ? "heat" : tr >= 4 && st === "staged" ? "acc" : "tx", idc: Ring.GREEN,
-                               name: "Track · 1/4 Mile", press: st === "ready" || st === "done" ? "Stage" : "Cancel", hold: "Tracks",
-                               note: "The ring is the tree: ambers climb, then the whole ring goes green, or red for a start before the green",
+                               name: "Track · 1/4 Mile", press: live || st === "staged" ? "Cancel" : Timing.standing ? "Start" : "", hold: "Tracks",
+                               note: "The ring is the tree: red, then ambers climb, then the whole ring goes green, or red for a start before the green",
                                spec: function (k) {
-                                   if (tr === 5) return { c: Ring.RED, a: 1 };
+                                   if (tr === 5 || (st === "staged" && tr === 0)) return { c: Ring.RED, a: 1 };
+                                   if (Timing.standing && st !== "staged") return { c: Ring.RED, a: 0.4 };
                                    if (tr >= 4 || live) return { c: Ring.GREEN, a: 1 };
                                    if (tr > 0) return k < Math.round(tr * 5 / 3) ? { c: Ring.AMBER, a: 1 } : { c: Ring.AMBER, a: 0.06 };
                                    return { c: Ring.GREEN, a: 0.15 };

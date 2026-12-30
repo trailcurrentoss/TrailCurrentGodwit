@@ -13,6 +13,10 @@
 /* 40-pin header pins 3 (SDA) and 5 (SCL): the GNSS receiver at 0x20 */
 &i2c3 {
 	status = "okay";
+	/* Traffic on these pins is heard in the FM band. At the default 100 kHz
+	 * the receiver's 25 fixes a second keep the bus busy over half the time,
+	 * which hides stations. The NEO-M9N and the BNO055 both take 400 kHz. */
+	clock-frequency = <400000>;
 };
 
 /* The SoC's CAN FD controllers on the 40-pin header, 3.3 V logic: they need

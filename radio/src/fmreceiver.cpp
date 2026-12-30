@@ -14,6 +14,21 @@ constexpr float kTwoPi = float(2 * kPi);
 
 // Quality is measured over this many multiplex samples: 80 ms
 constexpr int kBlock = kMpxRate * 80 / 1000;
+// in slices of 2 ms, of which the middle one counts: a burst of noise from the
+// board spoils the slices it falls in and not the reading. The sensors' bus
+// makes bursts of about 2 ms, so a longer slice would seldom miss them all
+constexpr int kSlice = kBlock / Receiver::kSlices;
+// The channel filter, each side of the station. Nearest neighbour 200 kHz away
+// folds to 28 kHz at 228 kHz, so the stopband has to start by 128 kHz: the wide
+// one does, and keeps stereo separation on a clear signal. The narrow one keeps
+// out more of the neighbouring channels' noise, about 1 dB better on a weak
+// station measured on the air, but alone holds separation to about 39 dB.
+constexpr int kChanTaps = 135;
+constexpr double kChanWideHz = 114000;
+constexpr double kChanNarrowHz = 90000;
+// Clear enough for the wide filter, and weak enough to go back
+constexpr float kWideDb = 14.0f;
+constexpr float kNarrowDb = 10.0f;
 // Multiplex scale: 75 kHz of deviation is 1.0
 const float kDiscGain = float(kMpxRate / (2 * kPi * 75000.0));
 // Taking frequency as the phase step between samples averages it over one
@@ -512,10 +527,10 @@ double Deemphasis::errorDb(double tauSeconds, double rateHz, double hz) const
 }
 
 Receiver::Receiver(double tauSeconds)
-    // Nearest neighbour 200 kHz away folds to 28 kHz at 228 kHz, so the stopband
-    // has to start by 128 kHz
-    : m_chanI(135, 114000, kIqRate)
-    , m_chanQ(135, 114000, kIqRate)
+    // Starts on the narrow filter, see kChanNarrowHz
+    : m_chanI(kChanTaps, kChanNarrowHz, kIqRate)
+    , m_chanQ(kChanTaps, kChanNarrowHz, kIqRate)
+    , m_otherTaps(Fir(kChanTaps, kChanWideHz, kIqRate).taps())
     // Flat to 15 kHz, and well down by the 19 kHz pilot
     , m_sum(189, 17000, kMpxRate)
     , m_diff(189, 17000, kMpxRate)
@@ -525,8 +540,22 @@ Receiver::Receiver(double tauSeconds)
 {
 }
 
+void Receiver::setWide(bool wide)
+{
+    if (wide == m_wide)
+        return;
+    m_wide = wide;
+    // Both paths take the same taps, so the spare set passes through both
+    std::vector<float> was = m_chanI.taps();
+    m_chanI.swapTaps(m_otherTaps);
+    m_otherTaps = m_chanI.taps();
+    m_chanQ.swapTaps(m_otherTaps);
+    m_otherTaps = std::move(was);
+}
+
 void Receiver::retune(int discardIqSamples)
 {
+    setWide(false);
     m_discard = discardIqSamples;
     m_chanI.reset();
     m_chanQ.reset();
@@ -539,6 +568,7 @@ void Receiver::retune(int discardIqSamples)
     m_prevI = m_prevQ = 0;
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
     m_blockN = 0;
+    m_slice = 0;
     m_measured = 0;
     m_hold = 0;
     m_quality = Quality();
@@ -558,6 +588,7 @@ void Receiver::holdMeasurement(int iqSamples)
     // A block begun at the old gain would mix the two levels
     m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
     m_blockN = 0;
+    m_slice = 0;
     m_hold = iqSamples / (kIqRate / kMpxRate);
 }
 
@@ -687,11 +718,11 @@ void Receiver::mpxSample(float zi, float zq)
 
     if (m_hold > 0)
         --m_hold;
-    else if (++m_blockN >= kBlock)
-        endBlock();
+    else if (++m_blockN >= kSlice)
+        endSlice();
 }
 
-void Receiver::endBlock()
+void Receiver::endSlice()
 {
     const double n = m_blockN;
     const double mean = m_sumMag / n;
@@ -700,10 +731,26 @@ void Receiver::endBlock()
     // A carrier with noise on it: cv = 1 / sqrt(2 SNR). Noise alone reads about
     // 3 dB, as its envelope has a cv of 0.52.
     const double snr = cv > 1e-4 ? 20 * std::log10(1 / (cv * std::sqrt(2.0))) : 60.0;
-    m_quality.snrDb = float(std::clamp(snr, 0.0, 60.0));
+    m_sliceSnr[m_slice] = float(std::clamp(snr, 0.0, 60.0));
 
     const double mpxMean = m_sumMpx / n;
-    m_quality.mpxRms = float(std::sqrt(std::max(0.0, m_sumMpx2 / n - mpxMean * mpxMean)));
+    m_sliceRms[m_slice] = float(std::sqrt(std::max(0.0, m_sumMpx2 / n - mpxMean * mpxMean)));
+    m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
+    m_blockN = 0;
+    if (++m_slice >= kSlices) {
+        m_slice = 0;
+        endBlock();
+    }
+}
+
+void Receiver::endBlock()
+{
+    const auto middle = [](std::array<float, kSlices> v) {
+        std::nth_element(v.begin(), v.begin() + kSlices / 2, v.end());
+        return v[kSlices / 2];
+    };
+    m_quality.snrDb = middle(m_sliceSnr);
+    m_quality.mpxRms = middle(m_sliceRms);
 
     if (!m_quality.pilot && m_lockI > kPilotOn && std::abs(m_lockQ) < 0.5f * m_lockI)
         m_quality.pilot = true;
@@ -715,10 +762,16 @@ void Receiver::endBlock()
     // one reads under 20 dB; these thresholds are set from those.
     m_blendTarget = m_quality.pilot ? std::clamp((m_quality.snrDb - 10.f) / 6.f, 0.f, 1.f) : 0.f;
     m_quality.blend = m_blendNow;
-    m_gainTarget = std::clamp((m_quality.snrDb - 6.f) / 6.f, 0.03f, 1.f);
+    // A pilot says it is a station and not noise, so it is let through weaker,
+    // and is at full volume by 6 dB. Noise alone reads about 3.
+    m_gainTarget = std::clamp(m_quality.pilot ? (m_quality.snrDb - 3.f) / 3.f : (m_quality.snrDb - 6.f) / 6.f, 0.03f, 1.f);
 
-    m_sumMag = m_sumPow = m_sumMpx = m_sumMpx2 = 0;
-    m_blockN = 0;
+    // The block just measured is whole, so the next is all on one filter
+    if (m_quality.snrDb >= kWideDb)
+        setWide(true);
+    else if (m_quality.snrDb < kNarrowDb)
+        setWide(false);
+
     ++m_measured;
 }
 

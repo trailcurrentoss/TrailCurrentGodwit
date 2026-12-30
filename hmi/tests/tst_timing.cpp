@@ -2,6 +2,7 @@
 #include "timing.h"
 #include "music.h"
 
+#include <QElapsedTimer>
 #include <QTest>
 
 #include <cmath>
@@ -166,6 +167,108 @@ private slots:
         qInfo() << "true" << truth << "timed" << run.value("et").toDouble() / 1000;
         QVERIFY(std::abs(run.value("et").toDouble() / 1000 - truth) < 0.09);
         QVERIFY(std::abs(run.value("trap").toDouble() - accel * truth / MsPerMph) < 0.5);
+    }
+
+    // Real time, as reaction time is: a fix every 40 ms until SECS
+    static void live(Timing &t, double from, double secs, const std::function<std::pair<double, double>(double)> &at)
+    {
+        QElapsedTimer clock;
+        clock.start();
+        for (double s = 0; s < secs; s += 0.04) {
+            QTest::qWait(std::max(1, int(s * 1000 - clock.elapsed())));
+            drive(t, from + s, from + s, at);
+        }
+    }
+
+    // Red, ambers, green, and the time from the green to the launch
+    void quarterMileReaction_data()
+    {
+        QTest::addColumn<double>("after");
+        QTest::addColumn<bool>("red");
+        QTest::newRow("quick") << 0.3 << false;
+        QTest::newRow("slow") << 0.9 << false;
+        QTest::newRow("too early") << -0.4 << true;
+    }
+    void quarterMileReaction()
+    {
+        QFETCH(double, after);
+        QFETCH(bool, red);
+        Timing t;
+        t.setMode("quarter");
+        t.setOpen(true);
+        drive(t, 0, 1, [](double) { return std::pair { 0.0, 0.0 }; });
+        QVERIFY(t.standing());
+        t.press();
+        QCOMPARE(t.state(), "staged");
+        QCOMPARE(t.tree(), 0);
+        QCOMPARE(t.elapsed(), 0.0);
+        // Green comes 3.5 s after the press
+        const double accel = 6, leaves = 1.04 + 3.5 + after, truth = std::sqrt(2 * 1320 * 0.3048 / accel);
+        const auto at = [&](double s) { return launch(s, leaves, accel); };
+        live(t, 1.04, 3.5 + after + 0.4, at);
+        QCOMPARE(t.state(), "running");
+        QCOMPARE(t.tree(), red ? 5 : 4);
+        if (!red)
+            QVERIFY(std::abs(t.elapsed() - after - 0.4) < 0.12);
+        drive(t, 1.04 + 3.5 + after + 0.44, leaves + truth + 1, at);
+        QCOMPARE(t.state(), "done");
+        const QVariantMap run = t.runs().first().toMap();
+        const double et = run.value("et").toDouble() / 1000, rt = run.value("rt").toDouble();
+        qInfo() << "true rt" << after << "timed" << rt << "true et" << truth << "timed" << et;
+        QCOMPARE(run.value("red").toBool(), red);
+        QVERIFY(std::abs(et - truth) < 0.09);
+        if (red) {
+            QCOMPARE(rt, 0.0);
+            QCOMPARE(run.value("total").toDouble(), 0.0);
+        } else {
+            QVERIFY(std::abs(rt - after) < 0.1);
+            QVERIFY(std::abs(run.value("total").toDouble() / 1000 - et - rt) < 0.001);
+        }
+    }
+
+    // Creeping forward during the countdown and stopping stages again
+    void quarterMileAfterCreeping()
+    {
+        Timing t;
+        t.setMode("quarter");
+        t.setOpen(true);
+        drive(t, 0, 1, [](double) { return std::pair { 0.0, 0.0 }; });
+        t.press();
+        drive(t, 1.04, 4, [](double s) { return std::pair { 1.5 * (s - 1), 1.5 }; });
+        QCOMPARE(t.tree(), 5);
+        drive(t, 4.04, 6, [](double) { return std::pair { 4.5, 0.0 }; });
+        QCOMPARE(t.state(), "ready");
+        QCOMPARE(t.tree(), 0);
+        QVERIFY(t.standing());
+        QCOMPARE(t.runs().size(), 0);
+    }
+
+    // Driving off without a press is not a run
+    void quarterMileIsNotDriving()
+    {
+        Timing t;
+        t.setMode("quarter");
+        t.setOpen(true);
+        drive(t, 0, 30, [](double s) { return launch(s, 2, 3); });
+        QCOMPARE(t.runs().size(), 0);
+        QCOMPARE(t.state(), "ready");
+    }
+
+    // A knock felt while waiting is not the launch
+    void quarterMileAfterAKnock()
+    {
+        Timing t;
+        t.setMode("quarter");
+        drive(t, 0, 1, [](double) { return std::pair { 0.0, 0.0 }; });
+        t.press();
+        QTRY_COMPARE_WITH_TIMEOUT(t.tree(), 4, 5000);
+        t.setImu(0, 0.4);
+        QTest::qWait(1500);
+        const double accel = 3, truth = std::sqrt(2 * 1320 * 0.3048 / accel);
+        drive(t, 1.04, 4 + truth + 1, [&](double s) { return launch(s, 4, accel); });
+        QCOMPARE(t.state(), "done");
+        QVERIFY(std::abs(t.runs().first().toMap().value("et").toDouble() / 1000 - truth) < 0.09);
+        QVERIFY(t.runs().first().toMap().value("rt").toDouble() > 0.9);
     }
 
     void laps()
