@@ -184,11 +184,14 @@ Router::~Router()
     m_thread.wait();
 }
 
-void Router::plan(double fromLat, double fromLon, double toLat, double toLon)
+void Router::plan(double fromLat, double fromLon, double toLat, double toLon, double heading)
 {
+    QJsonObject from{ { QStringLiteral("lat"), fromLat }, { QStringLiteral("lon"), fromLon } };
+    if (heading >= 0)
+        from.insert(QStringLiteral("heading"), qRound(heading) % 360);
     const QJsonObject req{
         { QStringLiteral("locations"), QJsonArray{
-              QJsonObject{ { QStringLiteral("lat"), fromLat }, { QStringLiteral("lon"), fromLon } },
+              from,
               QJsonObject{ { QStringLiteral("lat"), toLat }, { QStringLiteral("lon"), toLon } } } },
         { QStringLiteral("costing"), QStringLiteral("auto") },
         { QStringLiteral("units"), QStringLiteral("miles") },

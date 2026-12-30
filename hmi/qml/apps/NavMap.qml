@@ -28,7 +28,7 @@ MapLibre {
     // A style can carry its own camera; the knobs own it here, so reapply
     // the HMI's view whenever a style (light or dark) finishes loading
     onStyleLoadedChanged: if (styleLoaded) easeTo({ center: coordinate, zoom: zoomLevel, pitch: Hmi.nav.view === "3D" ? 55 : 0,
-                                                                bearing: Hmi.nav.up === "heading" && Gnss.fix ? Gnss.course : 0 }, { duration: 0 })
+                                                                bearing: Hmi.nav.up === "heading" ? Hmi.heading : 0 }, { duration: 0 })
 
     Connections {
         target: Hmi

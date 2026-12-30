@@ -430,8 +430,10 @@ QtObject {
         }
     }
     onMsrcChanged: playingIdx = msrc ? msrc.queueIndex : -1
-    // up: "north" keeps north at the top; "heading" turns the map with the vehicle
-    property var nav: ({ zoom: 15, step: 0, dist: 0, voice: true, view: "2D", up: "north" })
+    // up: "heading" turns the map with the vehicle; "north" keeps north at the top
+    property var nav: ({ zoom: 15, step: 0, dist: 0, voice: true, view: "3D", up: "heading" })
+    // The course when last moving: at a standstill the receiver's is noise
+    property real heading: 0
     // The active route: its turn-by-turn steps and destination. None until a
     // destination is chosen.
     property bool routeActive: false
@@ -459,6 +461,10 @@ QtObject {
     property double offRoute: 0
     property bool rerouting: false
     property var rerouteFrom: null
+    property double rerouteAt: 0        // when the last was asked for, ms
+    property bool rerouteQuiet: false
+    property string promptSaid: ""      // the last prompt spoken, and when
+    property double promptAt: 0
     property double lastClockSync: 0
     readonly property Connections gnssEvents: Connections {
         target: Gnss
@@ -484,6 +490,7 @@ QtObject {
             Solar.setPosition(Gnss.lat, Gnss.lon);
             if (Trails.recording) Trails.addFix(Gnss.lat, Gnss.lon, Gnss.altitude, Gnss.utc);
             // Even at a standstill, in case something else moved the map
+            if (Gnss.fix && Gnss.speed > 3) hmi.heading = Gnss.course;
             hmi.followVehicle();
             hmi.syncClock();
         }
@@ -579,18 +586,29 @@ QtObject {
         if (phone.call) return;
         guideUntil = Date.now() + 3500; guideTimer.restart();
         guideTxt = shown;
+        // Each new route starts its prompts again: not the same one again
+        var now = Date.now();
+        if (rerouteQuiet && spoken === promptSaid && now >= promptAt && now - promptAt < 60000) return;
+        promptSaid = spoken; promptAt = now;
         speak(spoken);
     }
     function speak(text) { if (nav.voice && !phone.call && !dictating && text) Voice.say(text); }
     function lowerFirst(s) { return s ? s.charAt(0).toLowerCase() + s.slice(1) : ""; }
+    // The way the vehicle is going, for the router; -1 when it is not moving
+    function moveHeading() { return Gnss.fix && Gnss.speed > 3 ? Gnss.course : -1; }
     // Off the route: a new one from here to the same place
     function reroute(lat, lon) {
         offRoute = 0;
         if (!Router.available || !dest) return;
         rerouting = true;
         rerouteFrom = [lon, lat];
-        Router.plan(lat, lon, dest.lat, dest.lon);
-        toast("Finding a new route");
+        // Driving on past one new route after another, whoever drives has heard
+        // it: only the first is announced, until a minute without
+        var now = Date.now();
+        rerouteQuiet = now >= rerouteAt && now - rerouteAt < 60000;
+        rerouteAt = now;
+        Router.plan(lat, lon, dest.lat, dest.lon, moveHeading());
+        if (!rerouteQuiet) toast("Finding a new route");
     }
     readonly property Connections routerEvents: Connections {
         target: Router
@@ -609,7 +627,7 @@ QtObject {
             hmi.navIdx = 0;
             hmi.upd("nav", { step: 0, dist: st[0].d });
             Router.clear();
-            hmi.speak("Route updated. " + say);
+            if (!hmi.rerouteQuiet) hmi.speak("Route updated. " + say);
         }
     }
     // Destination search, open over the map: {q, sel, preview}
@@ -1434,7 +1452,7 @@ QtObject {
         if (near.lat === undefined) return;
         upd("trails", { picker: false });
         navSearch = { q: "", sel: 0, preview: { n: r.n, a: "Closest point of the trail", lat: near.lat, lon: near.lon, mi: near.mi } };
-        if (Router.available) Router.plan(p[0], p[1], near.lat, near.lon);
+        if (Router.available) Router.plan(p[0], p[1], near.lat, near.lon, moveHeading());
         if (app !== "nav") openApp("nav");
     }
     function trailDelete(r) {
@@ -1894,15 +1912,17 @@ QtObject {
             else answerCall();
         } else if (k !== "turn") endCall("Call declined");
     }
-    // A volume click moves 1%, or 3% and then 6% while the knob is spun: 3,
-    // and 5 or more, clicks inside 500 ms. Only a real spin speeds it up: the
-    // dials can report one notch twice within ~100 ms, which must stay small.
+    // A volume click moves 1%, 2% in an ordinary turn and 3% in a quick spin:
+    // 3, and 6 or more, clicks inside 500 ms. Without the speed-up, 0 to 100
+    // takes 100 clicks; spun, it takes about 36. No faster than that: the
+    // driver turns it without looking, and at 6% a click an ordinary turn ran
+    // away a third of the range before it could be stopped.
     function volStep(s, d) {
         var now = Date.now();
         var t = volClicks[s].filter(function (x) { return now - x < 500; });
         t.push(now);
         volClicks[s] = t;
-        return d * (t.length >= 5 ? 6 : t.length >= 3 ? 3 : 1);
+        return d * (t.length >= 6 ? 3 : t.length >= 3 ? 2 : 1);
     }
     function o_silence(s, k, d) {
         if (!phone.silent) { upd("phone", { silent: true }); toast("Ringer silenced · leave Reverse to answer"); }
@@ -2100,7 +2120,7 @@ QtObject {
         if (!r) return;
         searchSet({ sel: i, preview: r });
         var p = pos();
-        if (Router.available) Router.plan(p[0], p[1], r.lat, r.lon);
+        if (Router.available) Router.plan(p[0], p[1], r.lat, r.lon, moveHeading());
     }
     function searchBack() { searchSet({ preview: null }); Router.clear(); }
     // The preview's route becomes the active one
@@ -2180,7 +2200,7 @@ QtObject {
         var u = nav.up === "north" ? "heading" : "north";
         upd("nav", { up: u });
         if (u === "north") mapEase({ bearing: 0 }, 400);
-        else if (Gnss.fix && Gnss.speed > 3) mapEase({ bearing: Gnss.course }, 400);
+        else mapEase({ bearing: heading }, 400);
         toast(u === "north" ? "North up" : "Direction of travel up");
     }
     function navToggleView() {

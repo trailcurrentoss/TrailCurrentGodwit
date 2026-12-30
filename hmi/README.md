@@ -105,12 +105,14 @@ bundle is covered in [../os/docs/maps.md](../os/docs/maps.md).
   is dragged (Recenter resumes), and search ranking, routes and guidance all
   start from it. **Start** recentres on the vehicle and resumes following, at
   zoom 17 when the first maneuver is under half a mile away, 16 under 3
-  miles, and 15 beyond. The map button above 2D/3D switches between north up
-  (**N**) and direction of travel up, which turns the map to the receiver's
-  course while moving faster than 3 mph. Guidance follows the vehicle along the route's line: the
+  miles, and 15 beyond. The map starts in 3D with the direction of travel up,
+  turned to the receiver's course while moving faster than 3 mph; the buttons
+  on the map switch to 2D and to north up (**N**). Guidance follows the vehicle along the route's line: the
   distance to the next maneuver counts down, steps advance as each is passed,
-  prompts show at 0.5 and 0.1 mi, and three fixes more than 80 m off the line
-  plan a new route from where the vehicle is. Without a fix (or in the
+  prompts show at 0.5 and 0.1 mi, and two seconds more than 80 m off the line
+  plan a new route from where the vehicle is, setting off the way it is
+  going. "Route updated" is spoken for the first one; more new routes within a
+  minute of the last are silent, and do not repeat a prompt already spoken. Without a fix (or in the
   simulator) everything uses a fixed position in Moab, Utah.
 
 On the head unit everything is installed in place. Elsewhere, point the HMI

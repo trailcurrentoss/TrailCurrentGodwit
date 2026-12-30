@@ -44,7 +44,9 @@ public:
     QVariantMap route() const { return m_route; }
     QString error() const { return m_error; }
 
-    Q_INVOKABLE void plan(double fromLat, double fromLon, double toLat, double toLon);
+    // heading: the way the vehicle is going, degrees, when it is moving. The
+    // route then sets off that way; without it, it may start by turning back.
+    Q_INVOKABLE void plan(double fromLat, double fromLon, double toLat, double toLon, double heading = -1);
     Q_INVOKABLE void clear();
 
 signals:
