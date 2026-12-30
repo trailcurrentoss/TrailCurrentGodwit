@@ -12,6 +12,9 @@ namespace {
 constexpr double MsPerMph = 0.44704;          // metres a second in one mph
 constexpr double LaunchMph = 2.0;             // moving faster than this is a launch
 constexpr double RestMph = 0.5;               // slower than this is standing still: GNSS speed is never quite zero
+constexpr double StillMph = 1.0;              // a poor sky reads up to this for a car that has stopped
+constexpr double StillMs = 400;               // and it has stopped once it reads so for this long
+constexpr double MaxAutoRunMs = 60000;        // a run nobody asked for that takes longer is just driving
 constexpr double LaunchLookBackMs = 3000;     // a launch began at most this long before it was noticed
 constexpr double TraceStepS = 0.1;            // a run's trace keeps a point this often
 constexpr double AbortMph = 5.0;              // a 0-60 run that slows below this was abandoned
@@ -155,10 +158,7 @@ void Timing::press()
         stop();
         return;
     }
-    m_live.clear();
-    m_launch = 0;
-    m_dist = 0;
-    m_gPeak = 0;
+    beginRun();
     m_lapStart = 0;
     m_lapSectors.clear();
     m_ahead = 0;
@@ -180,6 +180,42 @@ void Timing::press()
         m_treeTimer.start();
         setState("staged");
     }
+}
+
+void Timing::beginRun()
+{
+    m_live.clear();
+    m_launch = 0;
+    m_dist = 0;
+    m_gPeak = 0;
+}
+
+void Timing::setOpen(bool on)
+{
+    if (on == m_open)
+        return;
+    m_open = on;
+    emit changed();
+}
+
+// Follows whether the car stands still: so once it has for a moment, and until
+// it is moving fast enough to have left
+void Timing::watchStanding(const Fix &b)
+{
+    if (b.mph > StillMph)
+        m_stillSince = 0;
+    else if (m_stillSince <= 0)
+        m_stillSince = b.t;
+    const bool standing = m_standing ? b.mph <= LaunchMph : m_stillSince > 0 && b.t - m_stillSince >= StillMs;
+    if (standing == m_standing)
+        return;
+    m_standing = standing;
+    // It crept up to the line and stopped: that was not the launch
+    if (standing && m_mode == "zero60" && m_state == "running") {
+        qCInfo(lcTiming) << "zero60 stopped before the run, armed again";
+        stop();
+    }
+    emit changed();
 }
 
 void Timing::stop()
@@ -343,6 +379,11 @@ void Timing::setFix(double lat, double lon, double mph, bool fix, double utcMs)
     if (!fix) {
         m_prev.ok = false;
         m_recentFixes.clear();
+        m_stillSince = 0;
+        if (m_standing) {
+            m_standing = false;
+            emit changed();
+        }
         emit tick();
         return;
     }
@@ -355,13 +396,14 @@ void Timing::setFix(double lat, double lon, double mph, bool fix, double utcMs)
     if (m_prev.ok && b.t > m_prev.t) {
         if (m_mode == "laps" && m_state == "running")
             lapFix(m_prev, b);
-        else if (m_mode == "zero60" && (m_state == "armed" || m_state == "running"))
+        else if (m_mode == "zero60" && (m_state == "armed" || m_state == "running" || (m_open && m_standing)))
             zero60Fix(m_prev, b);
         else if (m_mode == "quarter" && (m_state == "staged" || m_state == "running"))
             quarterFix(m_prev, b);
     }
     m_prev = b;
     m_recentFixes.append(b);
+    watchStanding(b);
     emit tick();
 }
 
@@ -431,12 +473,15 @@ double Timing::launchTime(const Fix &a, const Fix &b) const
     // Several fixes pass before the car is fast enough to be sure it is off.
     // The speed since it last stood still is a line; it left where that line
     // comes down to zero.
-    for (auto r = m_recentFixes.crbegin(); r != m_recentFixes.crend(); ++r) {
-        if (r->mph > RestMph)
-            continue;
-        if (b.t - r->t > 1.5 * (b.t - a.t))
-            return std::clamp(b.t - b.mph / (b.mph - r->mph) * (b.t - r->t), r->t - 500, b.t);
-        break;
+    // Under a poor sky it may never read as low as at rest.
+    for (const double rest : { RestMph, StillMph }) {
+        for (auto r = m_recentFixes.crbegin(); r != m_recentFixes.crend(); ++r) {
+            if (r->mph > rest)
+                continue;
+            if (b.t - r->t > 1.5 * (b.t - a.t))
+                return std::clamp(b.t - b.mph / (b.mph - r->mph) * (b.t - r->t), r->t - 500, b.t);
+            break;
+        }
     }
     const double va = a.mph * MsPerMph, vb = b.mph * MsPerMph;
     if (va > LaunchMph * MsPerMph) {
@@ -452,14 +497,24 @@ double Timing::launchTime(const Fix &a, const Fix &b) const
 
 void Timing::zero60Fix(const Fix &a, const Fix &b)
 {
-    if (m_state == "armed") {
+    if (m_state != "running") {
         if (b.mph <= LaunchMph)
             return;
+        // The last run's figures stay up until this one leaves
+        if (m_state != "armed")
+            beginRun();
         m_launch = launchTime(a, b);
+        qCInfo(lcTiming) << "zero60 launch";
         setState("running");
     }
+    if (m_open && b.t - m_launch > MaxAutoRunMs) {
+        qCInfo(lcTiming) << "zero60 given up, too slow";
+        stop();
+        return;
+    }
     if (b.mph < AbortMph && a.mph >= AbortMph) {
-        emit finished(QStringLiteral("Run abandoned"));
+        qCInfo(lcTiming) << "zero60 abandoned, slowed down";
+        emit finished(QStringLiteral("Slowed down · not timed"));
         stop();
         return;
     }

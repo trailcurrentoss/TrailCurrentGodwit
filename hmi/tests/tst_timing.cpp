@@ -68,6 +68,88 @@ private slots:
         QVERIFY(trace.last().toList().value(1).toDouble() >= 60);
     }
 
+    // Speeding up at ACCEL from LEAVES, after standing still
+    static std::pair<double, double> launch(double s, double leaves, double accel)
+    {
+        const double d = std::max(0.0, s - leaves);
+        return { 0.5 * accel * d * d, accel * d };
+    }
+
+    // With the app open nothing has to be pressed, for one run or the next
+    void zeroToSixtyArmsItself()
+    {
+        Timing t;
+        t.setMode("zero60");
+        t.setOpen(true);
+        const double accel = 3, truth = 60 * MsPerMph / accel;
+        drive(t, 0, 2 + truth + 1, [&](double s) { return launch(s, 2, accel); });
+        QCOMPARE(t.state(), "done");
+        QCOMPARE(t.runs().size(), 1);
+        QVERIFY(std::abs(t.runs().first().toMap().value("ms").toDouble() / 1000 - truth) < 0.09);
+        QVERIFY(!t.standing());
+        // Stopped: the last run stays up, and the next launch is timed
+        drive(t, 20, 22, [](double) { return std::pair { 200.0, 0.0 }; });
+        QVERIFY(t.standing());
+        QCOMPARE(t.state(), "done");
+        QVERIFY(t.live().contains("ms"));
+        drive(t, 22.04, 23 + truth + 1, [&](double s) { return launch(s, 23, accel); });
+        QCOMPARE(t.runs().size(), 2);
+        QVERIFY(std::abs(t.runs().first().toMap().value("ms").toDouble() / 1000 - truth) < 0.09);
+    }
+
+    // Creeping up to the line and stopping is not the launch
+    void zeroToSixtyAfterCreeping()
+    {
+        for (const double creep : { 1.3, 3.5 }) {       // under and over the abandon speed, m/s
+            saved.clear();
+            Timing t;
+            t.setMode("zero60");
+            t.setOpen(true);
+            const double accel = 3, truth = 60 * MsPerMph / accel;
+            drive(t, 0, 1, [](double) { return std::pair { 0.0, 0.0 }; });
+            drive(t, 1.04, 4, [&](double s) { return std::pair { creep * (s - 1), creep }; });
+            drive(t, 4.04, 6, [&](double) { return std::pair { creep * 3, 0.0 }; });
+            QVERIFY(t.standing());
+            QCOMPARE(t.state(), "ready");
+            drive(t, 6.04, 7 + truth + 1, [&](double s) { return launch(s, 7, accel); });
+            QCOMPARE(t.runs().size(), 1);
+            QVERIFY(std::abs(t.runs().first().toMap().value("ms").toDouble() / 1000 - truth) < 0.09);
+        }
+    }
+
+    // A poor sky: the speed of a stopped car wanders and never reads zero
+    void zeroToSixtyUnderAPoorSky()
+    {
+        Timing t;
+        t.setMode("zero60");
+        t.setOpen(true);
+        const double accel = 3, truth = 60 * MsPerMph / accel;
+        int i = 0;
+        for (double s = 0; s < 3 + truth + 1; s += 0.04, ++i) {
+            const auto [m, v] = launch(s, 3, accel);
+            t.setFix(Lat, lonAt(m), std::hypot(v / MsPerMph, 0.75 + 0.2 * std::sin(i * 2.1)), true, Start + s * 1000);
+        }
+        QCOMPARE(t.runs().size(), 1);
+        QVERIFY(std::abs(t.runs().first().toMap().value("ms").toDouble() / 1000 - truth) < 0.3);
+    }
+
+    // Only while the app is open, and never just driving along
+    void drivingIsNotARun()
+    {
+        Timing t;
+        t.setMode("zero60");
+        drive(t, 0, 12, [](double s) { return launch(s, 1, 3); });
+        QCOMPARE(t.runs().size(), 0);
+        t.setOpen(true);
+        drive(t, 12.04, 14, [](double) { return std::pair { 200.0, 30.0 }; });
+        QCOMPARE(t.state(), "ready");
+        // Away from a stop to 40 mph, and only much later past 60
+        drive(t, 20, 22, [](double) { return std::pair { 200.0, 0.0 }; });
+        drive(t, 22.04, 110, [](double s) { return std::pair { 200.0 + s, s < 100 ? std::min(s - 22, 18.0) : 30.0 }; });
+        QCOMPARE(t.runs().size(), 0);
+        QCOMPARE(t.state(), "ready");
+    }
+
     void quarterMile()
     {
         Timing t;

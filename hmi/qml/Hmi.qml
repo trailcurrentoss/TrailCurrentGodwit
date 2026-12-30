@@ -2250,15 +2250,25 @@ QtObject {
             var i = trackModes.indexOf(Timing.mode);
             trackMode(trackModes[Ring.clamp(i + d, 0, trackModes.length - 1)]);
         }
-        if (k === "press") Timing.press();
+        if (k === "press") trackPress();
         if (k === "hold") trackPicker(true);
     }
+    // 0-60 arms itself whenever the car stands still: a press only cancels
+    function trackPress() {
+        if (Timing.mode !== "zero60" || Timing.state === "running" || Timing.state === "armed") Timing.press();
+    }
+    readonly property Binding timingOpen: Binding { target: Timing; property: "open"; value: hmi.app === "track" }
     readonly property Connections trackGnss: Connections {
         target: Gnss
         function onUpdated() {
             Tracks.setPosition(Gnss.lat, Gnss.lon, Gnss.fix);
             Timing.setFix(Gnss.lat, Gnss.lon, Gnss.speed, Gnss.fix, Gnss.utc.getTime());
+            Imu.setSpeed(Gnss.speed, Gnss.fix);
         }
+    }
+    readonly property Connections trackImu: Connections {
+        target: Imu
+        function onUpdated(lateral, forward) { Timing.setImu(lateral, forward); }
     }
     function trackToTiming() {
         var c = Tracks.current || {};
@@ -3659,7 +3669,7 @@ QtObject {
                 return mkEnc({ label: "1/4 Mile", value: live ? Timing.elapsed.toFixed(3) : secText(Timing.bestRun, 2), unit: "s",
                                sub: tr === 5 ? "Red light" : live ? Timing.speed.toFixed(1) + " mph" : st === "staged" ? (tr >= 4 ? "Go" : "Staged") : where,
                                color: tr === 5 ? "heat" : tr >= 4 && st === "staged" ? "acc" : "tx", idc: Ring.GREEN,
-                               name: "Track · 1/4 Mile", press: st === "ready" || st === "done" ? "Arm" : "Cancel", hold: "Tracks",
+                               name: "Track · 1/4 Mile", press: st === "ready" || st === "done" ? "Stage" : "Cancel", hold: "Tracks",
                                note: "The ring is the tree: ambers climb, then the whole ring goes green, or red for a start before the green",
                                spec: function (k) {
                                    if (tr === 5) return { c: Ring.RED, a: 1 };
@@ -3670,10 +3680,10 @@ QtObject {
             }
             var sp = Timing.speed;
             return mkEnc({ label: "0–60", value: live ? Timing.elapsed.toFixed(2) : secText(Timing.bestRun, 2), unit: "s",
-                           sub: live || st === "armed" ? Math.round(sp) + " mph" : where, idc: Ring.GREEN,
-                           name: "Track · 0–60", press: st === "ready" || st === "done" ? "Arm" : "Cancel", hold: "Tracks",
+                           sub: live ? Math.round(sp) + " mph" : Timing.standing ? "Armed" : where, idc: Ring.GREEN,
+                           name: "Track · 0–60", press: live ? "Cancel" : "", hold: "Tracks",
                            note: "Ring fills toward 60 mph",
-                           spec: st === "armed" ? function (k, T) { return { c: Ring.AMBER, a: 0.25 + 0.75 * Ring.pulse(T, 1) }; }
+                           spec: st === "armed" || (Timing.standing && !live) ? function (k, T) { return { c: Ring.AMBER, a: 0.25 + 0.75 * Ring.pulse(T, 1) }; }
                                : live ? function (k) { return k < Math.round(Math.min(sp, 60) / 60 * 5) ? { c: Ring.GREEN, a: 1 } : { c: Ring.GREEN, a: 0.06 }; }
                                : Ring.allC(Ring.GREEN, 0.15) });
         }

@@ -4,7 +4,8 @@ import Godwit
 // Track: 0-60, quarter mile and lap timing at a track from the Tracks list.
 // Only the track is drawn, as a flat vector outline: no street map. The right
 // knob turns between modes, presses to arm, stage or start a session, and
-// holds for the Tracks list.
+// holds for the Tracks list; the button by the status does what the press does.
+// 0-60 needs neither: it is armed whenever the car stands still.
 AppPage {
     id: page
     readonly property var cur: Tracks.current || {}
@@ -12,6 +13,8 @@ AppPage {
     readonly property string mode: Timing.mode
     readonly property string st: Timing.state
     readonly property bool live: st === "running"
+    // Waiting for the car to leave
+    readonly property bool armed: st === "armed" || st === "staged" || (mode === "zero60" && !live && Timing.standing)
     readonly property real sideW: 262
     readonly property real mainW: width - sideW - 14
     readonly property int topH: 52
@@ -28,21 +31,29 @@ AppPage {
             if (!hasTrack || cur.type === "drag") return "Choose a road course or oval";
             if (st === "running") {
                 var n = Timing.laps.filter(function (l) { return l.kind === "lap"; }).length;
-                return Timing.laps.length === 0 ? "Out lap · cross start/finish to start timing" : "Lap " + (n + 1) + " · press to stop";
+                return Timing.laps.length === 0 ? "Out lap · cross start/finish to start timing" : "Lap " + (n + 1);
             }
-            return "Ready · press to start session";
+            return "Ready";
         }
-        if (st === "armed") return "Armed · launch when ready";
+        if (mode === "zero60" && !live) {
+            if (!Gnss.fix) return "Waiting for GPS";
+            return armed ? "Armed · launch when ready" : st === "done" ? "Done · stop to arm again" : "Stop to arm";
+        }
         if (st === "staged") return Timing.tree >= 4 ? "Green · go" : "Staged";
         if (st === "running") return Timing.tree === 5 ? "Red light · still timing" : "Running";
-        if (st === "done") return "Done · press to arm again";
-        return mode === "quarter" ? "Ready · press to stage" : "Ready · press to arm";
+        return st === "done" ? "Done" : "Ready";
     }
     function statusColor() {
         if (Timing.tree === 5) return Theme.heat;
         if (st === "running" || Timing.tree >= 4) return Theme.acc;
-        if (st === "armed" || st === "staged") return Theme.warn;
+        if (armed) return Theme.warn;
         return Theme.line;
+    }
+    // What a press does now, for the button; none while 0-60 waits by itself
+    function pressText() {
+        if (mode === "zero60") return live ? "Cancel" : "";
+        if (mode === "laps") return live ? "Stop" : "Start";
+        return st === "ready" || st === "done" ? "Stage" : "Cancel";
     }
 
     // Small label above a value, in a grey box: the split and sector boxes
@@ -129,12 +140,32 @@ AppPage {
         width: page.mainW
         height: page.height - y
 
-        // Status and the closed-course reminder
+        // Armed or timing, in the corner of the eye: the whole card is framed
+        Rectangle {
+            anchors.fill: parent
+            radius: main.radius
+            color: "transparent"
+            border.width: 4
+            border.color: page.statusColor()
+            visible: page.armed || page.live
+        }
+
+        // The button, the status and the closed-course reminder
         Row {
-            x: 18; y: 16
-            spacing: 8
-            Rectangle { width: 10; height: 10; radius: 5; color: page.statusColor(); anchors.verticalCenter: parent.verticalCenter }
-            Text { text: page.statusText(); color: Theme.tx; font.pixelSize: 15; font.weight: Font.DemiBold }
+            x: 14; y: 6
+            height: 42
+            spacing: 12
+            Rectangle {
+                visible: page.pressText() !== ""
+                width: pressLabel.implicitWidth + 40
+                height: 42
+                radius: 21
+                color: pressTap.pressed ? Theme.accSoft : page.live || page.armed ? Theme.track : Theme.acc
+                Text { id: pressLabel; anchors.centerIn: parent; text: page.pressText(); color: page.live || page.armed || pressTap.pressed ? Theme.tx : Theme.onAcc; font.pixelSize: 16; font.weight: Font.Bold }
+                TapHandler { id: pressTap; onTapped: Hmi.trackPress() }
+            }
+            Rectangle { width: 16; height: 16; radius: 8; color: page.statusColor(); anchors.verticalCenter: parent.verticalCenter }
+            Text { text: page.statusText(); color: Theme.tx; font.pixelSize: 20; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter }
         }
         Row {
             anchors.right: parent.right; anchors.rightMargin: 18; y: 17
@@ -411,7 +442,10 @@ AppPage {
         Text { x: 16; y: 14; text: "G-Force"; color: Theme.tx; font.pixelSize: 16; font.weight: Font.Bold }
         Text {
             anchors.right: parent.right; anchors.rightMargin: 16; y: 16
-            text: Timing.imu ? "IMU · Peak " + Timing.gPeak.toFixed(2) + " g" : "IMU not connected"
+            text: Timing.imu ? "Peak " + Timing.gPeak.toFixed(2) + " g"
+                : Imu.state === "zero" ? "Stop once to zero"
+                : Imu.state === "learn" ? "Drive straight to calibrate"
+                : Imu.state === "ready" ? "" : "IMU not connected"
             color: Theme.tx2; font.pixelSize: 11; font.weight: Font.DemiBold
         }
         // Lateral left to right, acceleration and braking up and down; rings at 0.5 and 1 g

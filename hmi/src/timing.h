@@ -18,8 +18,8 @@
 // are timed from one crossing to the next, so they are right wherever the
 // line is.
 //
-// setImu takes the head unit IMU's lateral and longitudinal g (BNO055). Until
-// it reports, g-force, peak g and reaction time are unknown, and a launch is
+// setImu takes the lateral and longitudinal g from the IMU (imu.h). Until it
+// reports, g-force, peak g and reaction time are unknown, and a launch is
 // found from GNSS speed alone: the speed's climb, run back to zero.
 class Timing : public QObject
 {
@@ -29,10 +29,16 @@ class Timing : public QObject
 
     // "laps", "zero60" or "quarter"
     Q_PROPERTY(QString mode READ mode WRITE setMode NOTIFY changed)
-    // ready: waiting for a press. armed (0-60): waiting for the launch.
+    // ready: waiting for a press, or in 0-60 for the car to stand still (see
+    // standing). armed (0-60, by press()): waiting for the launch.
     // staged (quarter): the tree is running or green. running: a run or a lap
     // session is under way. done: a run finished; a press arms again.
     Q_PROPERTY(QString state READ state NOTIFY changed)
+    // The Track app is on screen. 0-60 then needs no press: a car standing
+    // still is armed, and its launch starts a run.
+    Q_PROPERTY(bool open READ open WRITE setOpen NOTIFY changed)
+    // The car has stopped, and has not left yet
+    Q_PROPERTY(bool standing READ standing NOTIFY changed)
     // Seconds into the current lap or run, live
     Q_PROPERTY(double elapsed READ elapsed NOTIFY tick)
     // mph, from GNSS
@@ -94,6 +100,9 @@ public:
     QString mode() const { return m_mode; }
     void setMode(const QString &m);
     QString state() const { return m_state; }
+    bool open() const { return m_open; }
+    void setOpen(bool on);
+    bool standing() const { return m_standing; }
     double elapsed() const;
     double speed() const { return m_mph; }
     int tree() const { return m_tree; }
@@ -142,6 +151,8 @@ private:
     void zero60Fix(const Fix &a, const Fix &b);
     void quarterFix(const Fix &a, const Fix &b);
     double launchTime(const Fix &a, const Fix &b) const;
+    void beginRun();
+    void watchStanding(const Fix &b);
     void addTrace(const Fix &b);
     void finishRun(const QVariantMap &run, double score);
     void load();
@@ -169,6 +180,9 @@ private:
     double m_pendingLapMs = 0;     // the lap just finishing, while its last sector is judged
 
     // Runs
+    bool m_open = false;
+    bool m_standing = false;
+    double m_stillSince = 0;       // UTC ms it was first seen still, 0 while it moves
     double m_launch = 0;           // UTC ms of the launch, 0 before it
     double m_green = 0;            // monotonic ms the tree went green
     double m_dist = 0;             // metres run since the launch

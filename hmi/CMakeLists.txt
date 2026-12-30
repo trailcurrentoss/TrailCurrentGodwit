@@ -25,6 +25,8 @@ qt_add_executable(godwit-hmi
     src/clock.cpp src/clock.h
     src/gnss.cpp src/gnss.h
     src/ublox.cpp src/ublox.h
+    src/imu.cpp src/imu.h
+    src/mounting.cpp src/mounting.h
     src/voice.cpp src/voice.h
     src/messages.cpp src/messages.h
     src/dictation.cpp src/dictation.h
@@ -292,6 +294,10 @@ if(GODWIT_TESTS)
     target_include_directories(tst_router PRIVATE src)
     target_link_libraries(tst_router PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
     add_test(NAME router COMMAND tst_router)
+    qt_add_executable(tst_mounting tests/tst_mounting.cpp src/mounting.cpp src/mounting.h)
+    target_include_directories(tst_mounting PRIVATE src)
+    target_link_libraries(tst_mounting PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME mounting COMMAND tst_mounting)
 endif()
 
 include(GNUInstallDirs)
