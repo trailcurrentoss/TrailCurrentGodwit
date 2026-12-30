@@ -19,6 +19,9 @@ class RouterWorker;
 // Valhalla's instruction, si its index in shape, va and vp its spoken forms
 // before and at the maneuver. The last step is the arrival.
 //
+// routeChanged comes with busy already set: an empty route while busy is only the
+// old one cleared, and while idle it is the answer (error says why).
+//
 // GODWIT_VALHALLA_CONFIG overrides /etc/valhalla/valhalla.json. Builds
 // without Valhalla (the simulator) have available false.
 class Router : public QObject

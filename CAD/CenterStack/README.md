@@ -388,13 +388,13 @@ enough for a 150 mm ribbon to reach the panel. The lower tier has mounts for
 the amplifier, which can be fitted later. The case doesn't touch the stand's
 sides, so it fits stands cut from 5.2 mm and 12.2 mm sheet.
 
-![The case with the RK3576 and the amplifier fitted](images/stand_case_iso.png)
+![The case with the RK3576 and the amplifier fitted, and the sensor boards on the lid](images/stand_case_iso.png)
 
 | Part | Size (mm) | What it does |
 |---|---|---|
 | Lower | 180 × 124 × 182 | Screws to the plywood base and holds the amplifier. Openings on all four sides let in air and cables. |
 | Upper | 148 × 132 × 54 | Drops onto two front pins on the lower tier. Two rear screws hold it down. It carries the RK3576, ports facing the open back. |
-| Lid | 148 × 103 × 3 | Optional cover, with slots over the heatsink fan |
+| Lid | 170 × 103 × 8 | Carries the GNSS receiver, the IMU and the antenna connector, with slots over the heatsink fan |
 
 **Check the ribbon before you print.** Hold the board with its underside
 185 mm above the plywood base, ports to the back, and plug the ribbon into
@@ -403,6 +403,16 @@ route is about 125 mm, worked out from photographs and drawings, so it is
 an estimate. If the ribbon is tight or slack, change `Design.brd_z` and both
 tiers follow. Raising it brings the lid closer to the panel. Check which
 side the ribbon's contacts face at both ends too.
+
+**Sensors on the lid.** The larger set of standoffs takes a SparkFun NEO-M9N
+(u.FL version, holes 35.6 × 27.9 mm apart). The smaller set takes an Adafruit
+BNO055: two of its pilots are slots, so both the original board (holes
+21.6 × 15.2 mm) and the STEMMA QT one (20.3 × 15.2 mm) fit. The opening between
+the boards is for their wires.
+
+The u.FL to SMA adapter goes through the Ø6.5 hole in the tongue on the right
+edge, threaded end down, held by its own washer and nut. It points down because
+the stand's top slopes too low behind the case for a plug that points back.
 
 **Printing.** Print every part as exported: the lower tier on its floor,
 the upper tier on the underside of its deck, and the lid flat. None of them
@@ -417,6 +427,8 @@ with no inserts:
 | RK3576 to the upper tier | 4 | ST2.9 × 9.5 |
 | Upper tier to the lower tier, from the back | 2 | ST2.9 × 9.5 |
 | Lid | 4 | ST2.9 × 9.5 |
+| NEO-M9N to the lid | 4 | ST2.9 × 6.5 |
+| BNO055 to the lid | 4 | ST2.2 × 6.5 |
 | Case to the base | 4 | 12.2 mm base: #8 × ½ in wood screws. 5.2 mm base: M4 bolts from underneath, with washers and nuts. |
 
 **Fitting it:**
@@ -428,7 +440,9 @@ with no inserts:
    164 × 88 mm centres. Take the case out, drill, and screw it down.
 3. Fit the amplifier now, or later from above with the upper tier off. Its
    speaker terminals face the back.
-4. Fit the RK3576 and the lid to the upper tier. Plug in the ribbon, lower
+4. Fit the sensor boards and the SMA adapter to the lid, and plug the adapter
+   into the NEO-M9N.
+5. Fit the RK3576 and the lid to the upper tier. Plug in the ribbon, lower
    the tier onto the pins and drive the two rear screws.
 
 The ribbon doesn't power the panel. Its 5 V and ground come from the 40-pin
@@ -437,8 +451,9 @@ about 17 mm of room, so use a right-angle plug.
 
 In the model, no two parts overlap and the case clears both stands. In the
 12.2 mm stand the lid is 5.2 mm from the panel, and the printed dial housing
-is 18 mm from the lower tier. **Not yet done:** nothing has been printed,
-and the screw lengths and ribbon route haven't been tried on real parts.
+is 18 mm from the lower tier. **Not yet done:** the case hasn't been
+assembled, and the screw lengths, ribbon route and sensor boards haven't been
+tried on real parts.
 
 ### What has been checked
 

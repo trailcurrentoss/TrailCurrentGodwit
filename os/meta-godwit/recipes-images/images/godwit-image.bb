@@ -9,9 +9,31 @@ require recipes-platform/images/agl-image-minimal.bb
 # One image per display, named after the board and the display. scripts/setup.sh
 # --display sets it (meta-godwit's layer.conf explains the values).
 IMAGE_MACHINE_SUFFIX = "-${GODWIT_BOARD}-${GODWIT_DISPLAY}"
-# Keep the images of a board's other displays in the deploy folder: without a
-# list of its own per display, each build would delete the one before
-SSTATE_MANFILEPREFIX:append = "-${GODWIT_DISPLAY}"
+# Keep the images of a board's other displays in the deploy folder. BitBake lists
+# the files a recipe deploys, and deletes them all when the recipe is built again
+# with other settings. So a finished image is taken off that list, and each build
+# deletes only the last image of its own display.
+python godwit_image_clear_last() {
+    import glob
+    deploy = d.getVar('DEPLOY_DIR_IMAGE')
+    old = glob.glob(d.expand('${DEPLOY_DIR_IMAGE}/${IMAGE_BASENAME}${IMAGE_MACHINE_SUFFIX}.*'))
+    # and what has one name for every display: the drive layout (.wks)
+    old += [os.path.join(deploy, f) for f in os.listdir(d.getVar('IMGDEPLOYDIR'))
+            if f.startswith(d.getVar('IMAGE_BASENAME') + '-')]
+    for f in old:
+        bb.utils.remove(f)
+}
+python godwit_image_keep() {
+    m = d.expand('${SSTATE_MANIFESTS}/manifest-${MACHINE_ARCH}-${PN}.image_complete')
+    if not os.path.exists(m):
+        bb.fatal('%s not found: the next build would delete this image' % m)
+    bb.utils.remove(m)
+}
+python () {
+    # After the class's own functions, which write the list
+    d.appendVarFlag('do_image_complete', 'prefuncs', ' godwit_image_clear_last')
+    d.appendVarFlag('do_image_complete', 'postfuncs', ' godwit_image_keep')
+}
 python () {
     display = d.getVar('GODWIT_DISPLAY')
     if display not in d.getVar('GODWIT_DISPLAYS').split():

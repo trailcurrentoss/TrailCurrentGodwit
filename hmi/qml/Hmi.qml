@@ -453,11 +453,12 @@ QtObject {
     // The map keeps the vehicle centred until it is dragged; Recenter resumes
     property bool follow: true
     // Following the route: the nearest point on its shape, since when the
-    // vehicle has been off it (0: it is on it), and whether a new route is
-    // being found from here
+    // vehicle has been off it (0: it is on it), whether a new route is being
+    // found from here, and where the last one was asked for ([lon, lat])
     property int navIdx: 0
     property double offRoute: 0
     property bool rerouting: false
+    property var rerouteFrom: null
     property double lastClockSync: 0
     readonly property Connections gnssEvents: Connections {
         target: Gnss
@@ -545,10 +546,13 @@ QtObject {
             // Two seconds of it is a wrong turn, not a stray fix
             var now = Date.now();
             if (!offRoute || now < offRoute) offRoute = now;
-            else if (now - offRoute >= 2000) reroute(lat, lon);
+            // One request per place: parked far from any road, the new route
+            // is as far away as the old one
+            else if (now - offRoute >= 2000 && (!rerouteFrom || metres(lat, lon, rerouteFrom) > 50)) reroute(lat, lon);
             return;
         }
         offRoute = 0;
+        rerouteFrom = null;
         navIdx = best;
         var step = nav.step;
         while (step < steps.length - 1 && best >= steps[step].si) step++;
@@ -584,6 +588,7 @@ QtObject {
         offRoute = 0;
         if (!Router.available || !dest) return;
         rerouting = true;
+        rerouteFrom = [lon, lat];
         Router.plan(lat, lon, dest.lat, dest.lon);
         toast("Finding a new route");
     }
@@ -593,7 +598,9 @@ QtObject {
             if (!hmi.rerouting || Router.busy) return;
             hmi.rerouting = false;
             var R = Router.route;
-            if (!R.steps || !R.steps.length) { hmi.toast("No route from here"); return; }
+            if (Router.error) { hmi.toast("No route from here"); return; }
+            // Another search took the router over: ask again
+            if (!R.steps || !R.steps.length || R.lat !== hmi.dest.lat || R.lon !== hmi.dest.lon) { hmi.rerouteFrom = null; return; }
             var st = R.steps.map(function (x) { return Object.assign({}, x); });
             var say = String(R.say || ""), shape = R.shape.slice();
             st[st.length - 1].st = hmi.dest.n;
@@ -1158,8 +1165,7 @@ QtObject {
             if (!Router.available) hmi.offerRoute(R[0], null);
         }
     }
-    // Planning ends when the router goes idle; plan() clears the old route
-    // just before it turns busy, which is not an answer
+    // Planning ends when the router goes idle
     readonly property Connections askContacts: Connections {
         target: Phonebook
         function onSynced() {
@@ -2114,6 +2120,7 @@ QtObject {
         routeShape = shape;
         navIdx = 0;
         offRoute = 0;
+        rerouteFrom = null;
         routeActive = true;
         upd("nav", { step: 0, dist: st[0].d });
         closeSearch();

@@ -196,8 +196,9 @@ void Router::plan(double fromLat, double fromLon, double toLat, double toLon)
     };
     m_route = { { QStringLiteral("lat"), toLat }, { QStringLiteral("lon"), toLon } };
     m_error.clear();
-    emit routeChanged();
+    // Busy first: an empty route while idle means there is none
     m_busy = true;
+    emit routeChanged();
     emit busyChanged();
     emit request(++m_id, QString::fromUtf8(QJsonDocument(req).toJson(QJsonDocument::Compact)));
 }
@@ -207,11 +208,11 @@ void Router::clear()
     ++m_id;
     m_route.clear();
     m_error.clear();
+    const bool wasBusy = m_busy;
+    m_busy = false;
     emit routeChanged();
-    if (m_busy) {
-        m_busy = false;
+    if (wasBusy)
         emit busyChanged();
-    }
 }
 
 void Router::finished(int id, const QVariantMap &route, const QString &error)
