@@ -42,12 +42,9 @@ connector; only this board's supply (10 A fuse) runs through J1.
 
 ## Wiring
 
-Battery, accessory and ground from the vehicle, through the enclosure's rear
-connector to J1:
-
-![Vehicle to power board wiring](../../DOCS/ignition-power/vehicle-wiring.png)
-
-From this board to each computer (J2 and J5):
+One diagram per computer. Each shows everything needed for that computer: the
+vehicle's battery, ground and accessory wires, this board, the computer and
+the amplifier.
 
 - [Raspberry Pi 5](../../DOCS/ignition-power/wiring-raspberry-pi-5.png)
 - [Raspberry Pi CM5](../../DOCS/ignition-power/wiring-raspberry-pi-cm5.png)
@@ -56,6 +53,10 @@ From this board to each computer (J2 and J5):
 - [Radxa Dragon Q6A](../../DOCS/ignition-power/wiring-radxa-dragon-q6a.png)
 
 The SVG beside each PNG is the source.
+
+In an enclosure with the rear DTP04-4P connector, the vehicle wires pass
+through it on the way to J1:
+[vehicle wiring through the rear connector](../../DOCS/ignition-power/vehicle-wiring.png).
 
 Where the 12 V goes on each SBC:
 
@@ -74,7 +75,7 @@ lines to its own header pins.
 
 | J5 pin | Signal | Direction | Electrical |
 |---|---|---|---|
-| 1 | SHDN_BTN_OUT | to SBC | Open drain (2N7002 + 100 Ω), pulse like a power-button press. Optional. |
+| 1 | SHDN_BTN_OUT | to SBC | Open drain (2N7002 + 100 Ω), pulse like a power-button press. Required on the Dragon Q6A (12 V header pin 3, PWR), unconnected on the others. |
 | 2 | SHDN_REQ_OUT | to SBC | Open drain (2N7002 + 100 Ω), held low to request shutdown |
 | 3 | SBC_ON_IN | from SBC | High = SBC running. Accepts 1.8 to 15 V. |
 | 4 | AMP_EN_IN | from SBC | High = amplifier wanted. Accepts 1.8 to 15 V. |
@@ -99,8 +100,10 @@ yet.
 - None of the SBCs has its power button on the 40-pin header, so the shutdown
   request uses SHDN_REQ on an ordinary header GPIO. The OS image sets that
   GPIO up as a power key (`gpio-keys` with `KEY_POWER`, or `gpio-shutdown` on
-  the Pi). SHDN_BTN is there for a board whose power-button pads are wired
-  out, and can be left unconnected.
+  the Pi). SHDN_BTN is for the Dragon Q6A, whose power
+  button line is on pin 3 of its 12 V header. Some Q6A boards do not start when
+  12 V arrives, so the firmware must pulse it if SBC_ON stays low. Leave it
+  unconnected on the others.
 - SBC_ON_IN can come from a header 3V3 pin. It drops when the SBC has powered
   off. The supervisor also watches the SBC's current, so a board whose 3V3
   stays up after halt still gets cut.
@@ -108,7 +111,8 @@ yet.
 ## Shutdown sequence (firmware)
 
 1. ACC on: the supervisor wakes from deep sleep, enables the buck-boost
-   (REG_OFF low), and the SBC boots on power.
+   (REG_OFF low), and the SBC boots on power. A Dragon Q6A that does not is
+   started with a SHDN_BTN pulse.
 2. AMP_EN from the SBC turns REM on. The SBC raises it once audio is ready and
    drops it before shutdown, so the amplifier never pops.
 3. ACC off (debounced): REM off, then SHDN_REQ asserted.
