@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 800" font-family="Inter, Helvetica, Arial, sans-serif">
+<rect width="1100" height="800" fill="#f8f9fa"/><rect width="1100" height="54" fill="#ffffff"/><rect y="54" width="1100" height="3" fill="#52a441"/>
+<text x="24" y="35" font-size="16" fill="#52a441" font-weight="700" text-anchor="start" >TrailCurrent Godwit</text>
+<text x="210" y="35" font-size="16" fill="#212529" font-weight="700" text-anchor="start" >Vehicle to power board</text>
+<text x="1076" y="35" font-size="12" fill="#495057" font-weight="400" text-anchor="end" >Battery, accessory and ground</text>
+<text x="24" y="92" font-size="11" fill="#6c757d" font-weight="700" text-anchor="start" >IN THE VEHICLE</text>
+<text x="465" y="92" font-size="11" fill="#6c757d" font-weight="700" text-anchor="start" >REAR CONNECTOR</text>
+<text x="690" y="92" font-size="11" fill="#6c757d" font-weight="700" text-anchor="start" >INSIDE THE GODWIT ENCLOSURE</text>
+<line x1="430" y1="76" x2="430" y2="560" stroke="#adb5bd" stroke-dasharray="6 5"/>
+<rect x="24" y="122" width="140" height="56" fill="#ffffff" stroke="#adb5bd" stroke-width="1.5" rx="6" />
+<text x="94.0" y="148.0" font-size="13" fill="#212529" font-weight="700" text-anchor="middle" >Battery +</text>
+<text x="94.0" y="165.0" font-size="10" fill="#6c757d" font-weight="400" text-anchor="middle" >always live</text>
+<rect x="24" y="207" width="140" height="56" fill="#ffffff" stroke="#adb5bd" stroke-width="1.5" rx="6" />
+<text x="94.0" y="233.0" font-size="13" fill="#212529" font-weight="700" text-anchor="middle" >Chassis ground</text>
+<text x="94.0" y="250.0" font-size="10" fill="#6c757d" font-weight="400" text-anchor="middle" >clean bare metal</text>
+<rect x="24" y="292" width="140" height="56" fill="#ffffff" stroke="#adb5bd" stroke-width="1.5" rx="6" />
+<text x="94.0" y="318.0" font-size="13" fill="#212529" font-weight="700" text-anchor="middle" >Accessory feed</text>
+<text x="94.0" y="335.0" font-size="10" fill="#6c757d" font-weight="400" text-anchor="middle" >live with key on</text>
+<polyline points="164,150 465,150" fill="none" stroke="#ff5453" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="164,235 465,235" fill="none" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="164,320 465,320" fill="none" stroke="#1a7a8a" stroke-width="3" stroke-linejoin="round"/>
+<rect x="215" y="135" width="90" height="30" fill="#fff3e0" stroke="#b86e00" stroke-width="1.5" rx="6" />
+<text x="260" y="154" font-size="12" fill="#b86e00" font-weight="700" text-anchor="middle" >FUSE 25 A</text>
+<rect x="215" y="305" width="90" height="30" fill="#fff3e0" stroke="#b86e00" stroke-width="1.5" rx="6" />
+<text x="260" y="324" font-size="12" fill="#b86e00" font-weight="700" text-anchor="middle" >FUSE 1 A</text>
+<text x="195" y="185" font-size="10" fill="#6c757d" font-weight="400" text-anchor="start" >close to the battery</text>
+<text x="320" y="143" font-size="10" fill="#495057" font-weight="600" text-anchor="start" >12 AWG</text>
+<text x="320" y="228" font-size="10" fill="#495057" font-weight="600" text-anchor="start" >12 AWG</text>
+<text x="320" y="313" font-size="10" fill="#495057" font-weight="600" text-anchor="start" >18 to 20 AWG</text>
+<rect x="455" y="108" width="130" height="312" fill="#ffffff" stroke="#495057" stroke-width="2" rx="6" />
+<rect x="465" y="137.0" width="110" height="26" fill="#ff5453" stroke="#cc4242" stroke-width="1.5" rx="4" />
+<text x="520.0" y="154" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >1: BATT</text>
+<rect x="465" y="222.0" width="110" height="26" fill="#1a1a1a" stroke="#000000" stroke-width="1.5" rx="4" />
+<text x="520.0" y="239" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >2: GND</text>
+<rect x="465" y="307.0" width="110" height="26" fill="#1a7a8a" stroke="#0f5e6c" stroke-width="1.5" rx="4" />
+<text x="520.0" y="324" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >3: ACC</text>
+<rect x="465" y="377.0" width="110" height="26" fill="#dee2e6" stroke="#adb5bd" stroke-width="1.5" rx="4" />
+<text x="520.0" y="394" font-size="11" fill="#6c757d" font-weight="700" text-anchor="middle" >4  spare</text>
+<text x="520" y="440" font-size="12" fill="#212529" font-weight="700" text-anchor="middle" >DTP04-4P</text>
+<text x="520" y="456" font-size="10" fill="#6c757d" font-weight="400" text-anchor="middle" >25 A contacts</text>
+<polyline points="575,150 800,150" fill="none" stroke="#ff5453" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="575,235 800,235" fill="none" stroke="#1a1a1a" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="575,320 800,320" fill="none" stroke="#1a7a8a" stroke-width="3" stroke-linejoin="round"/>
+<rect x="690" y="135" width="90" height="30" fill="#fff3e0" stroke="#b86e00" stroke-width="1.5" rx="6" />
+<text x="735" y="154" font-size="12" fill="#b86e00" font-weight="700" text-anchor="middle" >FUSE 10 A</text>
+<polyline points="645,150 645,520 690,520" fill="none" stroke="#ff5453" stroke-width="5" stroke-linejoin="round"/>
+<circle cx="645" cy="150" r="5" fill="#ff5453"/>
+<polyline points="615,235 615,560 690,560" fill="none" stroke="#1a1a1a" stroke-width="5" stroke-linejoin="round"/>
+<circle cx="615" cy="235" r="5" fill="#1a1a1a"/>
+<text x="690" y="190" font-size="10" fill="#495057" font-weight="600" text-anchor="start" >16 AWG</text>
+<text x="654" y="480" font-size="10" fill="#495057" font-weight="600" text-anchor="start" >12 AWG</text>
+<rect x="790" y="102" width="286" height="358" fill="#3d7d31" stroke="#2c5a23" stroke-width="2" rx="6" />
+<rect x="800" y="137.0" width="130" height="26" fill="#ff5453" stroke="#cc4242" stroke-width="1.5" rx="4" />
+<text x="865.0" y="154" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >J1 pin 1  BATT</text>
+<rect x="800" y="222.0" width="130" height="26" fill="#1a1a1a" stroke="#000000" stroke-width="1.5" rx="4" />
+<text x="865.0" y="239" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >J1 pin 2  GND</text>
+<rect x="800" y="307.0" width="130" height="26" fill="#1a7a8a" stroke="#0f5e6c" stroke-width="1.5" rx="4" />
+<text x="865.0" y="324" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >J1 pin 3  ACC</text>
+<text x="1064" y="122" font-size="12" fill="#dcedd9" font-weight="700" text-anchor="end" >Godwit Ignition Power</text>
+<text x="944" y="154" font-size="10" fill="#dcedd9" font-weight="400" text-anchor="start" >reverse protection,</text>
+<text x="944" y="168" font-size="10" fill="#dcedd9" font-weight="400" text-anchor="start" >10 A fuse on board</text>
+<text x="944" y="324" font-size="10" fill="#dcedd9" font-weight="400" text-anchor="start" >wakes the board</text>
+<rect x="800" y="387.0" width="130" height="26" fill="#b86e00" stroke="#8a5200" stroke-width="1.5" rx="4" />
+<text x="865.0" y="404" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >J4 pin 1  REM</text>
+<rect x="800" y="423.0" width="130" height="26" fill="#1a1a1a" stroke="#000000" stroke-width="1.5" rx="4" />
+<text x="865.0" y="440" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >J4 pin 2  GND</text>
+<text x="944" y="404" font-size="10" fill="#dcedd9" font-weight="400" text-anchor="start" >amp on/off, 12 V</text>
+<rect x="690" y="500" width="386" height="110" fill="#ffffff" stroke="#495057" stroke-width="2" rx="6" />
+<rect x="700" y="507.0" width="110" height="26" fill="#ff5453" stroke="#cc4242" stroke-width="1.5" rx="4" />
+<text x="755.0" y="524" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >Power +</text>
+<rect x="700" y="547.0" width="110" height="26" fill="#1a1a1a" stroke="#000000" stroke-width="1.5" rx="4" />
+<text x="755.0" y="564" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >Power GND</text>
+<text x="1000" y="585" font-size="14" fill="#212529" font-weight="700" text-anchor="middle" >Amplifier</text>
+<text x="1000" y="601" font-size="10" fill="#6c757d" font-weight="400" text-anchor="middle" >its own heavy feed</text>
+<rect x="822" y="507.0" width="86" height="26" fill="#b86e00" stroke="#8a5200" stroke-width="1.5" rx="4" />
+<text x="865.0" y="524" font-size="11" fill="#ffffff" font-weight="700" text-anchor="middle" >REM</text>
+<polyline points="800,400 768,400 768,480 865,480 865,507" fill="none" stroke="#b86e00" stroke-width="3" stroke-linejoin="round"/>
+<rect x="770.0" y="471" width="90" height="18" fill="#f8f9fa" stroke="none" stroke-width="0" rx="3" />
+<text x="815" y="484" font-size="10" fill="#495057" font-weight="600" text-anchor="middle" >18 to 22 AWG</text>
+<rect x="24" y="480" width="390" height="250" fill="#ffffff" stroke="#dee2e6" stroke-width="1.5" rx="6" />
+<text x="40" y="503" font-size="13" fill="#212529" font-weight="700" text-anchor="start" >Before you connect it</text>
+<text x="40" y="525" font-size="11" fill="#212529" font-weight="600" text-anchor="start" >1. Fit the fuses last, after the wiring is checked.</text>
+<text x="40" y="545" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >2. The main fuse protects the 12 AWG wire. Keep it at 25 A or</text>
+<text x="40" y="565" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >    less: that is the rating of the rear connector contacts.</text>
+<text x="40" y="585" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >3. Take ACC from a circuit that is on with the key and off</text>
+<text x="40" y="605" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >    without it. Constant power here keeps the computer on</text>
+<text x="40" y="625" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >    and drains the battery.</text>
+<text x="40" y="645" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >4. The rear connector numbers are molded into the housing.</text>
+<text x="40" y="665" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >    Keep the same order on both halves.</text>
+<text x="40" y="685" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >5. The amplifier never draws its power through this board.</text>
+<rect x="430" y="630" width="646" height="100" fill="#ffffff" stroke="#dee2e6" stroke-width="1.5" rx="6" />
+<text x="446" y="653" font-size="13" fill="#212529" font-weight="700" text-anchor="start" >Then, for the computer</text>
+<text x="446" y="675" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >J2 (12 V SBC) and J5 (SBC SIGNALS) go to the computer. See the diagram for your board.</text>
+<text x="446" y="693" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >J3 (12 V AUX) is a spare switched 12 V output with the same on/off timing as J2.</text>
+<text x="446" y="711" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >J4 GND is only needed if the amplifier wants its own REM ground wire.</text>
+<rect x="0" y="770" width="1100" height="30" fill="#ffffff" stroke="none" stroke-width="0" rx="0" />
+<text x="24" y="789" font-size="11" fill="#52a441" font-weight="700" text-anchor="start" >TrailCurrent</text>
+<text x="110" y="789" font-size="11" fill="#495057" font-weight="400" text-anchor="start" >Godwit Ignition Power Rev A wiring. Not to scale.</text>
+</svg>

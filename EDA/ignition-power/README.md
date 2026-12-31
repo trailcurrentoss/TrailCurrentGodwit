@@ -21,7 +21,7 @@ number for JLCPCB assembly. Firmware not written yet.
 | Sheet | File | Contents |
 |---|---|---|
 | Input Protection | `input.kicad_sch` | J1, 10 A fuse, SMDJ33CA TVS, LM74700-Q1 ideal diode with a 60 V N-FET (reverse battery) |
-| Buck-Boost 12V | `buckboost.kicad_sch` | LM5176 four-switch buck-boost, 12 V / 6 A from 4.5 to 50 V in |
+| Buck-Boost 12V | `buckboost.kicad_sch` | LM5176 four-switch buck-boost, 12 V out, 6 A with 10 V or more at the input |
 | Supervisor | `supervisor.kicad_sch` | ESP32-C3-WROOM-02, AP7387 LDO (60 V), USB-C for flashing, input level shifters |
 | Outputs | `outputs.kicad_sch` | SBC current sense, 12 V outputs, amplifier REM switch, SBC link connector |
 
@@ -40,13 +40,30 @@ J1 is fed inside the enclosure by a short harness from the rear DTP04-4P
 (BATT, GND, ACC, spare). The amplifier keeps its own 12 AWG feed from that
 connector; only this board's supply (10 A fuse) runs through J1.
 
+## Wiring
+
+Battery, accessory and ground from the vehicle, through the enclosure's rear
+connector to J1:
+
+![Vehicle to power board wiring](../../DOCS/ignition-power/vehicle-wiring.png)
+
+From this board to each computer (J2 and J5):
+
+- [Raspberry Pi 5](../../DOCS/ignition-power/wiring-raspberry-pi-5.png)
+- [Raspberry Pi CM5](../../DOCS/ignition-power/wiring-raspberry-pi-cm5.png)
+- [reComputer RK3588](../../DOCS/ignition-power/wiring-recomputer-rk3588.png)
+- [reComputer RK3576](../../DOCS/ignition-power/wiring-recomputer-rk3576.png)
+- [Radxa Dragon Q6A](../../DOCS/ignition-power/wiring-radxa-dragon-q6a.png)
+
+The SVG beside each PNG is the source.
+
 Where the 12 V goes on each SBC:
 
 | SBC | J2 cable goes to |
 |---|---|
 | reComputer RK3588 / RK3576 | Rear barrel jack |
 | Raspberry Pi 5 / CM5 | VIN of the Waveshare CAN FD HAT |
-| Radxa Dragon Q6A | 12 V header J21 |
+| Radxa Dragon Q6A | 3-pin 12 V power header: 1 12V, 2 GND, 3 PWR (power button) |
 
 ## SBC link
 
@@ -62,6 +79,20 @@ lines to its own header pins.
 | 3 | SBC_ON_IN | from SBC | High = SBC running. Accepts 1.8 to 15 V. |
 | 4 | AMP_EN_IN | from SBC | High = amplifier wanted. Accepts 1.8 to 15 V. |
 | 5 | GND | | |
+
+Header pins on each SBC:
+
+| SBC | SHDN_REQ_OUT | SBC_ON_IN | AMP_EN_IN | GND |
+|---|---|---|---|---|
+| Raspberry Pi 5 / CM5 | 29 (GPIO5) | 17 (3V3) | 32 (GPIO12) | 30 |
+| reComputer RK3576 | 29 (GPIO3_C1) | 17 (3V3) | 32 (GPIO0_D3) | 30 |
+| reComputer RK3588 | 29 (GPIO0_C5) | 17 (3V3) | 31 (GPIO4_B0) | 30 |
+| Radxa Dragon Q6A | 29 (GPIO31) | 17 (3V3) | 32 (GPIO30) | 30 |
+
+The AMP_EN pins were picked to start low, so the amplifier stays off while the
+SBC boots. On the RK3576, do not move AMP_EN to a level-shifted pin such as 29
+or 31: the shifter pulls it high. None of these pins is set up in the OS images
+yet.
 
 - The outputs are open drain, so the pull-up is on the SBC side at its own
   logic voltage. Nothing on this board drives an SBC pin high.
@@ -87,7 +118,23 @@ lines to its own header pins.
    booted again.
 
 GPIO hold keeps REG_OFF and REM_EN in place across deep sleep. A Raspberry Pi
-needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt.
+needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at
+halt. The CM5 image currently sets it to 0, so power is cut there by the timeout.
+
+## Flashing
+
+Flash the ESP32-C3 first, before any other wiring. A USB-C cable is all it
+needs: nothing has to be connected to J1.
+
+1. Connect USB-C to the computer.
+2. Hold **BOOT**, tap **RESET**, then let go of BOOT. The ESP32-C3 is now in
+   flashing mode.
+3. Flash.
+4. Tap **RESET**. The new firmware starts.
+
+The 12 V outputs stay off while the chip is blank or being flashed. After that
+the firmware controls them, so bench tests of the 12 V converter come after
+flashing.
 
 ## Supervisor GPIO map
 
@@ -102,7 +149,7 @@ needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt
 | IO6 | REG_OFF (100 k pull-up: converter off while the ESP is in reset) |
 | IO7 | INA_PWR, powers the current-sense amplifier only when needed |
 | IO8 | Status LED, active low (strap, 10 k pull-up) |
-| IO9 | BOOT button (strap, 10 k pull-up) |
+| IO9 | BOOT button to GND (strap, 10 k pull-up) |
 | IO10 | SHDN_BTN |
 | IO18 / IO19 | USB D- / D+ |
 | IO20 | AMP_EN_N, active low |
@@ -110,18 +157,39 @@ needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt
 
 ## Design notes
 
-- **Transients.** The SMDJ33CA clamps load dump and ISO 7637 pulses at about
-  53 V. Everything after it (LM74700, FETs, LM5176, AP7387, 100 V input
-  capacitors, BAT46W diodes) is rated 60 V or more.
-- **Cranking.** The LM5176 starts at about 4.5 V (UVLO divider 249 k / 93.1 k)
-  and boosts, so the SBC rides through a cold crank.
+- **Transients.** The SMDJ33CA clamps ISO 7637 pulses at about 53 V.
+  Everything after it (LM74700, FETs, LM5176, AP7387, 100 V input capacitors,
+  BAT46W and BAT46WS diodes) is rated 60 V or more. It is sized for a vehicle
+  whose alternator clamps load dump, as modern alternators do. It cannot absorb
+  an unsuppressed load dump.
+- **Cranking.** The UVLO divider (249 k / 93.1 k) turns the LM5176 on at about
+  4 V and off at about 3.2 V, and the converter boosts, so the SBC rides
+  through a cold crank. Firmware should only start the converter with about
+  6 V or more on the battery: below that the gate-drive supply is too low for a
+  clean start. Once the 12 V rail is up it feeds the gate drive through the
+  BIAS pin and the input can dip.
+- **Output current.** 6 A continuous with 10 V or more at the input (the 10 A
+  input fuse sets this). During a crank dip the LM5176's boost current limit
+  caps the output at about 4 A with 4.5 V in and 5 A with 6 V in.
 - **Buck-boost values** follow TI's LM5176 datasheet section 8.2 design
-  (300 kHz, 8 mΩ sense resistor, 4.7 µH). Changes: lower UVLO, 2 k in series
-  with VISNS (required above 40 V in), and 220 µF polymer output capacitors in
-  place of the 180 µF parts.
+  (300 kHz, 8 mΩ sense resistor, 4.7 µH), including the diodes of its
+  Figure 8-1: D10 and D11 charge the bootstrap capacitors from VCC, and D12 in
+  series with the VIN pin stops the gate-drive supply feeding back into the
+  input when the battery dips below it. All three are BAT46WS. Changes from
+  TI's values: lower UVLO, 2 k in series with VISNS (required above 40 V in),
+  and 220 µF polymer output capacitors in place of the 180 µF parts.
 - **Supervisor supply.** The AP7387 is fed from the battery, the 12 V rail or
-  USB through BAT46W diodes, so the ESP32-C3 runs with the converter off and
-  can be flashed from USB alone.
+  USB through BAT46W diodes, so the ESP32-C3 runs with the converter off. It
+  is a 150 mA regulator in a SOT-23. That covers the ESP32-C3 with the radio
+  off (about 25 mA) and nothing more: firmware must not start Wi-Fi or
+  Bluetooth, and should run at 80 MHz or use light sleep so the regulator
+  stays cool in a hot cabin. On USB alone the
+  regulator sees about 4.4 V. That is under its 5 V recommended minimum, but
+  above the 4.15 V it needs to hold 3.3 V at 100 mA (0.85 V maximum dropout),
+  so it is enough for flashing with the radio off.
+- **Converter enable.** REG_OFF is pulled high, so the converter is off
+  whenever the ESP32-C3 is blank, in reset or being flashed, and the 12 V
+  outputs are off with it.
 - **Off-state current** is about 0.15 mA: LM74700 80 µA, UVLO divider 35 µA,
   VBAT divider 11 µA, ESP32-C3 deep sleep about 5 µA, LDO 2 µA.
 

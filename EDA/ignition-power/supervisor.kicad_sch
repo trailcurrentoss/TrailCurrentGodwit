@@ -3553,16 +3553,6 @@
 	)
 	(wire
 		(pts
-			(xy 149.86 209.55) (xy 149.86 207.01)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "31e3f812-d0f9-4634-96c4-0065abb859eb")
-	)
-	(wire
-		(pts
 			(xy 185.42 203.2) (xy 185.42 205.74)
 		)
 		(stroke
@@ -4041,6 +4031,16 @@
 		)
 		(uuid "df6a4305-279e-47b8-b522-d2f031932d6b")
 	)
+	(wire
+		(pts
+			(xy 149.86 209.55) (xy 149.86 207.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9f3236b9-e22a-4be6-9d41-a861b221bbf1")
+	)
 	(text "ESP32-C3-WROOM-02U supervisor (FCC-certified module, radio unused, U.FL left unconnected). Always powered from VBAT, 12V_REG or USB through BAT46W OR-ing; AP7387 rated 60 V (80 V abs).\nGPIO: IO0 VBAT_ADC, IO1 ACC_N (deep-sleep wake, low = ignition on), IO3 SHDN_REQ, IO4 IOUT_ADC, IO5 REM_EN, IO6 REG_OFF (high or reset = 12 V off),\nIO7 INA_PWR, IO10 SHDN_BTN, IO20 AMP_EN_N, IO21 SBC_ON_N (input only: the boot ROM drives this pin as UART TX for a few ms after reset), IO8 status LED (strap, pulled up by LED), IO9 BOOT, IO2 strap pull-up, IO18/19 USB.\nGPIOs are grouped by module side: west pins (IO0-IO3, IO10, IO20, IO21) serve the vehicle and SBC link, east pins (IO4-IO9) serve the regulator, current sense, REM, LED and BOOT.\nInputs are NPN level shifters: ACC threshold about 6.5 V; SBC_ON and AMP_EN accept 1.8 V to 15 V logic."
 		(exclude_from_sim no)
 		(at 25.4 256.54 0)
@@ -4241,16 +4241,6 @@
 			(justify right bottom)
 		)
 		(uuid "2f00009f-25cd-4262-a167-288ab78035f5")
-	)
-	(label "BOOT"
-		(at 149.86 207.01 90)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left bottom)
-		)
-		(uuid "ea5b1ca9-36e4-4dd7-8b5e-00e0fd380e9c")
 	)
 	(label "IO2_STRAP"
 		(at 185.42 205.74 270)
@@ -4651,6 +4641,16 @@
 			(justify left bottom)
 		)
 		(uuid "dc339b00-4c03-48fc-a19e-ab92a0ff98ec")
+	)
+	(label "BOOT"
+		(at 149.86 207.01 90)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "e825882e-0ca7-49af-8fd8-fdc4a935b8fb")
 	)
 	(global_label "VBAT_PROT"
 		(shape input)
@@ -6238,103 +6238,6 @@
 			(project "ignition-power"
 				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
 					(reference "R14")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
-		(lib_id "Switch:SW_Push")
-		(at 149.86 214.63 90)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "fa7bafdf-b5c2-40ac-ba2e-abdb1ecb9122")
-		(property "Reference" "SW2"
-			(at 151.638 213.36 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Value" "BOOT"
-			(at 151.638 215.9 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
-			(at 144.78 214.63 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" "~"
-			(at 144.78 214.63 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "Push button switch, generic, two pins"
-			(at 149.86 214.63 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "LCSC Part" "C318884"
-			(at 149.86 214.63 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Manufacturer_Name" "XKB Connection"
-			(at 149.86 214.63 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Manufacturer_Part_Number" "TS-1187A-B-A-B"
-			(at 149.86 214.63 90)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "f0181c8d-6864-4183-b040-f05d8aa6dacd")
-		)
-		(pin "2"
-			(uuid "65be6eac-de62-4cb4-a9b1-65981c7a26f3")
-		)
-		(instances
-			(project "ignition-power"
-				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
-					(reference "SW2")
 					(unit 1)
 				)
 			)
@@ -9913,72 +9816,6 @@
 		)
 	)
 	(symbol
-		(lib_id "power:GND")
-		(at 149.86 219.71 0)
-		(unit 1)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(dnp no)
-		(fields_autoplaced yes)
-		(uuid "2dad51e9-c1d0-41ea-8f61-3cf242a1ddac")
-		(property "Reference" "#PWR47"
-			(at 149.86 226.06 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Value" "GND"
-			(at 149.86 223.52 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 149.86 219.71 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Datasheet" ""
-			(at 149.86 219.71 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
-			(at 149.86 219.71 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(pin "1"
-			(uuid "0ea47863-4f1d-4587-a0ec-b65fc48ff3ec")
-		)
-		(instances
-			(project "ignition-power"
-				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
-					(reference "#PWR47")
-					(unit 1)
-				)
-			)
-		)
-	)
-	(symbol
 		(lib_id "power:+3V3")
 		(at 185.42 195.58 0)
 		(unit 1)
@@ -11654,6 +11491,169 @@
 			(project "ignition-power"
 				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
 					(reference "#PWR97")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Switch:SW_Push")
+		(at 149.86 214.63 90)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "b5ae27db-cc97-45a8-b981-4009b930cb75")
+		(property "Reference" "SW2"
+			(at 151.638 213.36 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Value" "BOOT"
+			(at 151.638 215.9 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+			)
+		)
+		(property "Footprint" "Button_Switch_SMD:SW_Push_1P1T_XKB_TS-1187A"
+			(at 144.78 214.63 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 144.78 214.63 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Push button switch, generic, two pins"
+			(at 149.86 214.63 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "LCSC Part" "C318884"
+			(at 149.86 214.63 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Manufacturer_Name" "XKB Connection"
+			(at 149.86 214.63 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Manufacturer_Part_Number" "TS-1187A-B-A-B"
+			(at 149.86 214.63 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "90977008-f26c-455b-9871-a1153dc1845e")
+		)
+		(pin "2"
+			(uuid "fb4e07f9-4451-4b5b-8253-e87dc481df59")
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
+					(reference "SW2")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "power:GND")
+		(at 149.86 219.71 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "4c45ab97-45b0-4147-86dc-d5c821bfaa14")
+		(property "Reference" "#PWR47"
+			(at 149.86 226.06 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Value" "GND"
+			(at 149.86 223.52 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 149.86 219.71 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" ""
+			(at 149.86 219.71 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+			(at 149.86 219.71 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "6d1955ae-c5aa-44a3-a08d-114c319b2e53")
+		)
+		(instances
+			(project "ignition-power"
+				(path "/dbc19cb6-91d0-4770-9351-10fbc82f5da0/1f44184e-3238-4129-932f-ed9778186604"
+					(reference "#PWR47")
 					(unit 1)
 				)
 			)
