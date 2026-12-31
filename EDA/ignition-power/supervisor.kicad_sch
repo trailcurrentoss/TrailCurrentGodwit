@@ -4001,7 +4001,47 @@
 		)
 		(uuid "64441ba4-25fc-4ee5-adfa-efcc89d69acb")
 	)
-	(text "ESP32-C3-WROOM-02U supervisor (FCC-certified module, radio unused, U.FL left unconnected). Always powered from VBAT, 12V_REG or USB through BAT46W OR-ing; AP7387 rated 60 V (80 V abs).\nGPIO: IO0 VBAT_ADC, IO1 ACC_N (deep-sleep wake, low = ignition on), IO3 IOUT_ADC, IO4 SBC_ON_N, IO5 REM_EN, IO6 REG_OFF (high or reset = 12 V off),\nIO7 SHDN_REQ, IO10 SHDN_BTN, IO20 AMP_EN_N, IO21 INA_PWR, IO8 status LED (strap, pulled up by LED), IO9 BOOT, IO2 strap pull-up, IO18/19 USB.\nInputs are NPN level shifters: ACC threshold about 6.5 V; SBC_ON and AMP_EN accept 1.8 V to 15 V logic."
+	(wire
+		(pts
+			(xy 204.47 134.62) (xy 201.93 134.62)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "a73b8fe8-a2dd-4c2d-8b25-293b4e065805")
+	)
+	(wire
+		(pts
+			(xy 204.47 137.16) (xy 201.93 137.16)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "8c7390f2-0267-4f11-83d7-a2a55b65a3dd")
+	)
+	(wire
+		(pts
+			(xy 204.47 144.78) (xy 201.93 144.78)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9e475f13-e4cc-40ff-8d02-497cd3267afc")
+	)
+	(wire
+		(pts
+			(xy 234.95 124.46) (xy 237.49 124.46)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "df6a4305-279e-47b8-b522-d2f031932d6b")
+	)
+	(text "ESP32-C3-WROOM-02U supervisor (FCC-certified module, radio unused, U.FL left unconnected). Always powered from VBAT, 12V_REG or USB through BAT46W OR-ing; AP7387 rated 60 V (80 V abs).\nGPIO: IO0 VBAT_ADC, IO1 ACC_N (deep-sleep wake, low = ignition on), IO3 SHDN_REQ, IO4 IOUT_ADC, IO5 REM_EN, IO6 REG_OFF (high or reset = 12 V off),\nIO7 INA_PWR, IO10 SHDN_BTN, IO20 AMP_EN_N, IO21 SBC_ON_N (input only: the boot ROM drives this pin as UART TX for a few ms after reset), IO8 status LED (strap, pulled up by LED), IO9 BOOT, IO2 strap pull-up, IO18/19 USB.\nGPIOs are grouped by module side: west pins (IO0-IO3, IO10, IO20, IO21) serve the vehicle and SBC link, east pins (IO4-IO9) serve the regulator, current sense, REM, LED and BOOT.\nInputs are NPN level shifters: ACC threshold about 6.5 V; SBC_ON and AMP_EN accept 1.8 V to 15 V logic."
 		(exclude_from_sim no)
 		(at 25.4 256.54 0)
 		(effects
@@ -4010,7 +4050,7 @@
 			)
 			(justify left top)
 		)
-		(uuid "5485ef03-bb80-4d21-8209-a44881aea814")
+		(uuid "33ab2d3f-1daa-4d95-baf9-5ce8d26c95b0")
 	)
 	(label "VBUS"
 		(at 60.96 64.77 0)
@@ -4111,16 +4151,6 @@
 			(justify right bottom)
 		)
 		(uuid "656c9dd7-6a82-4c3a-b48a-a7f88ed912c2")
-	)
-	(label "SBC_ON_N"
-		(at 201.93 137.16 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right bottom)
-		)
-		(uuid "a858928a-e053-4d22-92b9-43424cdf2b8c")
 	)
 	(label "LED_N"
 		(at 201.93 147.32 180)
@@ -4612,6 +4642,16 @@
 		)
 		(uuid "899649d6-ce23-41aa-b4c6-b51bad104a28")
 	)
+	(label "SBC_ON_N"
+		(at 237.49 124.46 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "dc339b00-4c03-48fc-a19e-ab92a0ff98ec")
+	)
 	(global_label "VBAT_PROT"
 		(shape input)
 		(at 60.96 35.56 0)
@@ -4652,28 +4692,6 @@
 					(size 1.27 1.27)
 				)
 				(justify left)
-				(hide yes)
-			)
-		)
-	)
-	(global_label "IOUT_ADC"
-		(shape input)
-		(at 201.93 134.62 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "20fd5d96-824b-4bd3-8a78-ef695ba17f2e")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 192.421 134.62 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
 				(hide yes)
 			)
 		)
@@ -4722,28 +4740,6 @@
 			)
 		)
 	)
-	(global_label "SHDN_REQ"
-		(shape output)
-		(at 201.93 144.78 180)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify right)
-		)
-		(uuid "ed59a6f9-e44c-41cc-9a62-dbd6b8553785")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 192.421 144.78 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-				(hide yes)
-			)
-		)
-	)
 	(global_label "SHDN_BTN"
 		(shape output)
 		(at 201.93 152.4 180)
@@ -4762,28 +4758,6 @@
 					(size 1.27 1.27)
 				)
 				(justify right)
-				(hide yes)
-			)
-		)
-	)
-	(global_label "INA_PWR"
-		(shape output)
-		(at 237.49 124.46 0)
-		(fields_autoplaced yes)
-		(effects
-			(font
-				(size 1.27 1.27)
-			)
-			(justify left)
-		)
-		(uuid "1d416ec6-f168-446e-b77a-dd7985fd3fae")
-		(property "Intersheetrefs" "${INTERSHEET_REFS}"
-			(at 246.1735 124.46 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify left)
 				(hide yes)
 			)
 		)
@@ -4889,6 +4863,72 @@
 		(uuid "ca0544bc-28b3-411f-a1bb-ef177863a369")
 		(property "Intersheetrefs" "${INTERSHEET_REFS}"
 			(at 283.0355 214.63 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(global_label "SHDN_REQ"
+		(shape output)
+		(at 201.93 134.62 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "1ca2e7ed-6cae-4976-9f55-1b8b8325b97b")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 192.421 134.62 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(global_label "IOUT_ADC"
+		(shape input)
+		(at 201.93 137.16 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "8a089609-ce6f-4d22-9f30-64aa3f6aba4c")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 192.421 137.16 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify right)
+				(hide yes)
+			)
+		)
+	)
+	(global_label "INA_PWR"
+		(shape output)
+		(at 201.93 144.78 180)
+		(fields_autoplaced yes)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify right)
+		)
+		(uuid "af4e9e67-9f8d-4269-838c-e0e2ce34d3fe")
+		(property "Intersheetrefs" "${INTERSHEET_REFS}"
+			(at 193.2465 144.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)

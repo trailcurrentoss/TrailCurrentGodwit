@@ -1,17 +1,25 @@
 (version 1)
 
-# >>> TrailCurrent fab profile: jlcpcb-2l (JLCPCB 1-2 layer, 1 oz outer copper (standard price))
+# >>> TrailCurrent fab profile: jlcpcb-4l (JLCPCB 4-32 layer, 1 oz outer / 0.5 oz inner (standard price))
 # Values from the manufacturer's published capabilities, accessed 2026-11-09.
 # Sources: https://jlcpcb.com/capabilities/pcb-capabilities, https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra
 # This block is rewritten when a fab profile is applied; put your own rules outside it.
 (rule "PTH annular ring"
-	(constraint annular_width (min 0.18mm))
+	(constraint annular_width (min 0.15mm))
 	(condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'"))
 (rule "Pad hole to pad hole"
 	(constraint hole_to_hole (min 0.45mm))
 	(condition "A.Type == 'Pad' && B.Type == 'Pad'"))
 (rule "PTH hole to copper"
 	(constraint hole_clearance (min 0.28mm))
+	(condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'"))
+(rule "Inner layer via hole to copper"
+	(constraint hole_clearance (min 0.2mm))
+	(layer inner)
+	(condition "A.Type == 'Via'"))
+(rule "Inner layer PTH hole to copper"
+	(constraint hole_clearance (min 0.3mm))
+	(layer inner)
 	(condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole'"))
 (rule "NPTH minimum hole"
 	(constraint hole_size (min 0.5mm))

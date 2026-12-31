@@ -12,8 +12,9 @@ reComputer RK3588 / RK3576). It does not plug onto the 40-pin header: the SBC
 gets 12 V by cable, and the few signals go over one connector to that SBC's
 header board (see [SBC link](#sbc-link)).
 
-Status: schematic complete, ERC clean. No PCB layout yet. Every part has an
-LCSC number for JLCPCB assembly. Firmware not written yet.
+Status: schematic complete, ERC clean. PCB routed as Rev A, DRC clean (no
+errors, nothing unconnected). Not ordered or built yet. Every part has an LCSC
+number for JLCPCB assembly. Firmware not written yet.
 
 ## Sheets
 
@@ -95,17 +96,17 @@ needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt
 | IO0 | VBAT_ADC (1 M / 68 k divider, 53 V reads 3.37 V) |
 | IO1 | ACC_N, active low (about 7 V threshold), deep-sleep wake |
 | IO2 | Strap, 10 k pull-up, unused |
-| IO3 | IOUT_ADC, SBC current (0.2 V/A) |
-| IO4 | SBC_ON_N, active low |
+| IO3 | SHDN_REQ |
+| IO4 | IOUT_ADC, SBC current (0.2 V/A) |
 | IO5 | REM_EN |
 | IO6 | REG_OFF (100 k pull-up: converter off while the ESP is in reset) |
-| IO7 | SHDN_REQ |
+| IO7 | INA_PWR, powers the current-sense amplifier only when needed |
 | IO8 | Status LED, active low (strap, 10 k pull-up) |
 | IO9 | BOOT button (strap, 10 k pull-up) |
 | IO10 | SHDN_BTN |
 | IO18 / IO19 | USB D- / D+ |
 | IO20 | AMP_EN_N, active low |
-| IO21 | INA_PWR, powers the current-sense amplifier only when needed |
+| IO21 | SBC_ON_N, active low. Input only: the boot ROM drives this pin as UART TX for a few ms after reset, so firmware must set it to input and keep the console on USB |
 
 ## Design notes
 
@@ -123,6 +124,56 @@ needs `POWER_OFF_ON_HALT=1` in its EEPROM config for its current to drop at halt
   can be flashed from USB alone.
 - **Off-state current** is about 0.15 mA: LM74700 80 µA, UVLO divider 35 µA,
   VBAT divider 11 µA, ESP32-C3 deep sleep about 5 µA, LDO 2 µA.
+
+## PCB layout
+
+70 x 60 mm, 1.6 mm, four copper layers, parts on both sides, four 2.7 mm
+mounting holes 2.9 mm in from each corner. Design rules are JLCPCB's four-layer
+set: 0.2 mm track and clearance, 0.6 / 0.3 mm vias, vias tented.
+
+| Layer | Use |
+|---|---|
+| F.Cu | Power stage: battery, protected rail, both switch nodes and the 12 V output as copper pours. Connectors, FETs, inductor, LM5176. Ground pour everywhere else. |
+| In1.Cu | Solid ground plane. A rule area keeps tracks off it so nothing cuts the return path. |
+| In2.Cu | Long supervisor signal runs, kept out from under the switching stage. Ground pour everywhere else. |
+| B.Cu | ESP32-C3 module, small-signal parts, current-sense resistor. Ground pour everywhere else. |
+
+- **Ground.** The outer pours and the In2 pour are tied to the plane by about
+  130 vias. Parts that carry pulse current have their own: ten under the LM5176
+  thermal pad, four at the sense resistor R12, three at the TVS D1, three at
+  each output capacitor, five along the input capacitors.
+- **Power pads are solid, not thermal-relieved.** R12, the LM5176 ground pins
+  and its VCC capacitor sit in small solid ground zones so the full copper width
+  carries the current.
+- **Corners.** Every bend is 45 degrees, on a layer and where a track changes
+  layer at a via. No right-angle or acute joints.
+- **Current sense.** The sense return leaves R12 through net tie NT1, so the
+  LM5176 measures at the resistor pad and not somewhere along the ground pour.
+- **Silkscreen.** TrailCurrent mark, board name, revision and date on both
+  sides. The bottom also has the JLCPCB logo and a `JLCJLCJLCJLC` marker: when
+  ordering, pick "Specify a location" for the order number and JLCPCB prints
+  it there.
+- **USB-C** faces the board edge so a cable reaches it with the board mounted.
+  The ESP32-C3 can also be flashed before the board goes in.
+
+Change the board revision in three places: the title block, and the revision
+text on the front and back silkscreen.
+
+## Manufacturing files
+
+`manufacturing/jlcpcb-4l/` holds the JLCPCB order files for the current
+revision. Rebuild them after any board change.
+
+| File | Use |
+|---|---|
+| `ignition-power-gerbers.zip` | Gerbers and drill files. Upload this as the PCB. |
+| `ignition-power-bom-jlcpcb.csv` | Bill of materials. Every line has an LCSC part number. |
+| `ignition-power-cpl-jlcpcb.csv` | Pick-and-place positions for both sides. |
+
+Order it as four layers, 1.6 mm, with assembly on both sides. Check each
+part's rotation in JLCPCB's placement preview before paying: zero orientation
+differs between KiCad footprints and JLCPCB's part database. The mounting
+holes and the net tie are not in the BOM.
 
 ## ERC
 
