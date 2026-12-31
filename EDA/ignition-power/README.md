@@ -153,6 +153,12 @@ set: 0.2 mm track and clearance, 0.6 / 0.3 mm vias, vias tented.
   sides. The bottom also has the JLCPCB logo and a `JLCJLCJLCJLC` marker: when
   ordering, pick "Specify a location" for the order number and JLCPCB prints
   it there.
+- **Connector labels.** Each connector's function is printed under it on the
+  top, with a `+` at pin 1 of the two 12 V outputs. The bottom names every
+  power pin (`B+`, `GND`, `ACC`, `+12V`, `REM`) beside its solder joint and
+  numbers pins 1 and 5 of J5. The fuse rating is printed next to F1.
+- **Designators.** A few are left off where there is no room: J2, Q10, Q11
+  and C19 to C21 (the row between C18 and C22).
 - **USB-C** faces the board edge so a cable reaches it with the board mounted.
   The ESP32-C3 can also be flashed before the board goes in.
 
