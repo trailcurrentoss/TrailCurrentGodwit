@@ -6,7 +6,7 @@ computer. It carries a Radxa Dragon Q6A, and a Raspberry Pi 5 fits the same
 rails.
 
 `GodwitDoubleDin.FCStd` is the source of truth. `build_double_din.py` generated the
-first version, but it does not contain `LowerHalf`, `UpperRK3588` or later
+first version, but it does not contain `LowerHalf`, the `Upper` halves or later
 edits, so don't rebuild from it. Every main dimension
 is a cell in the `Design` spreadsheet. Change a cell, recompute, and the model
 follows. Exports are in `../exports/Godwit_DD_*.step` / `.stl`.
@@ -34,6 +34,7 @@ follows. Exports are in `../exports/Godwit_DD_*.step` / `.stl`.
 | TrayUpperRK | 172 × 152 | Upper tray for the reComputer (the RK platform). Printed standoff bosses hold the board flush against RearPlateRK3588, and a lip on its rear edge screws to the plate. Hidden in `Variant_ReComputer`. |
 | LowerHalf | 172 × 155 × 47 | Lower half of the rear panel with the Deutsch connectors, joined to a floor tray that carries the amplifier. The same part for every SBC. See [Two-half layout](#two-half-layout). |
 | UpperRK3588 | 172 × 155 × 60 | Upper half of the rear panel with the reComputer RK3588's ports, joined to a deck that carries the board and the small modules. One of these per SBC. |
+| UpperRK3576 | 172 × 155 × 60 | The same upper half with the reComputer RK3576's ports. Built on `UpperRK3588`, so a change to that deck carries over. |
 
 Every printed part is black ABS. The trays are meant to be milled
 from aluminium later, from the same geometry.
@@ -88,6 +89,15 @@ change to that plate carries over.
 | XH-M372 audio isolator | On the deck, -X front, inside four corner ribs | Double-sided tape |
 | SparkFun NEO-M9N (u.FL) | Under the deck, -X rear | 4 × M3 × 12, nuts |
 | Adafruit BNO055 | Under the deck, +X rear | 4 × M2 × 10, nuts |
+
+**RK3576.** `UpperRK3576` replaces `UpperRK3588`; everything else in the table
+stays the same. The two boards share their outline, mounting holes and heights,
+so only the port openings differ: `sk_R6Fill` closes the RK3588's and
+`sk_R6Ports` cuts the RK3576's. Seen from behind, from left to right: DC jack,
+RJ45 block, USB-C (on edge), HDMI (on edge), two USB-A stacks. The positions
+come from Seeed's `recomputer_rk3576_top_cover_abs.stp` and are the `r6_`
+cells in the `Design` sheet. The GPIO board is
+`EDA/rk3576-can-i2c-breakout`.
 
 **SMA holes.** GNSS uses the one on the -X side. Its pigtail comes up from the
 module through the 10 × 10 mm slot next to it. On the +X side, the recessed
@@ -231,9 +241,8 @@ its hardware. To use it, swap `RearPlateRK3588` in for `RearPlate` and
 - The fit check in the model shows no overlap between the board, the plate,
   the platform, the chassis and the variant hardware.
 
-The RK3576 fits the same platform (same holes and heights), but its ports
-differ: one RJ45, a USB-C, one HDMI. It needs its own plate, cut from
-Seeed's RK3576 case in the same way.
+The RK3576 has the same holes and heights but different ports. Its version is
+`UpperRK3576`, in the [two-half layout](#two-half-layout).
 
 Modules without holes, such as the buck converter, zip-tie through two slot
 rows.

@@ -92,3 +92,5 @@ CLAUDE.MD
 *.aup3
 /recordings/
 **/recordings/
+
+/EDA/datasheets/*
